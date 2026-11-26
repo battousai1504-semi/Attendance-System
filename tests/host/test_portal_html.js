@@ -111,6 +111,102 @@ async function testConfigRequestRecovery() {
   assert.strictEqual(postCount, 2, 'status polling must not resubmit config');
 }
 
+assert(source.includes('handler_roster_upload'));
+assert(source.includes('roster_locked_faces_enrolled'));
+assert(source.indexOf('face_engine_get_enrolled_count() != 0') <
+       source.indexOf('class_roster_replace(body'),
+       'roster replacement must be refused while faces are enrolled');
+assert(!enrollHtml.includes('innerHTML'));
+
+async function testRosterEnrollment() {
+  const elements = new Map();
+  const element = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        textContent: '', className: '', value: '', disabled: false,
+        style: {}, open: false, files: [], children: [],
+        appendChild(child) { this.children.push(child); },
+        set textContent(value) { this._text = value; if (value === '') this.children = []; },
+        get textContent() { return this._text || ''; },
+      });
+    }
+    return elements.get(id);
+  };
+  const roster = [
+    {id: 1, name: 'Lý Văn Tèo', class: '5A1', enrolled: false},
+    {id: 2, name: 'Vũ Đình Mẫu', class: '5A1', enrolled: false},
+    {id: 3, name: 'Nguyễn Thị Ánh', class: '5A1', enrolled: false},
+  ];
+  const enrollBodies = [];
+  let undoCount = 0;
+  const browser = vm.createContext({
+    Set, Promise, encodeURIComponent,
+    confirm: () => true,
+    prompt: () => null,
+    document: {
+      getElementById: element,
+      createElement: () => ({textContent: '', className: ''}),
+    },
+    fetch: async (url, options) => {
+      let value;
+      if (url === '/students') {
+        const enrolled = roster.filter((s) => s.enrolled);
+        value = {ok: true, students: enrolled, count: enrolled.length,
+                 face_count: enrolled.length, consistent: true, capacity: 50};
+      } else if (url === '/roster') {
+        const done = roster.filter((s) => s.enrolled).length;
+        value = {ok: true, students: roster.map((s) => Object.assign({}, s)),
+                 count: roster.length, enrolled_count: done,
+                 face_count: done, locked: done > 0};
+      } else if (url === '/enroll') {
+        enrollBodies.push(options.body);
+        const id = Number(/student_id=(\d+)/.exec(options.body)[1]);
+        roster.find((s) => s.id === id).enrolled = true;
+        value = {ok: true, face_id: enrollBodies.length, student_id: id};
+      } else if (url === '/undo') {
+        undoCount++;
+        roster.find((s) => s.id === 3).enrolled = false;
+        value = {ok: true, removed_id: 2, count: 1};
+      }
+      return {ok: true, json: async () => value};
+    },
+  });
+  vm.runInContext(enrollScript[1], browser);
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.strictEqual(element('rosterMode').style.display, 'block');
+  assert.strictEqual(element('manualMode').style.display, 'none');
+  assert.match(element('nextName').textContent, /STT 1 · Lý Văn Tèo/);
+
+  // STT 1 absent: skip to STT 2, enroll it, then STT 3.
+  vm.runInContext('skipSelected()', browser);
+  assert.match(element('nextName').textContent, /STT 2/);
+  await vm.runInContext('enrollSelected()', browser);
+  assert.deepStrictEqual(enrollBodies, ['student_id=2']);
+  assert.match(element('nextName').textContent, /STT 3/);
+  await vm.runInContext('enrollSelected()', browser);
+  assert.deepStrictEqual(enrollBodies, ['student_id=2', 'student_id=3']);
+  assert.match(element('nextLabel').textContent, /bỏ qua/);
+  assert.strictEqual(element('rosterEnrollBtn').disabled, true);
+
+  // Undo re-selects the student whose face was just removed.
+  await vm.runInContext('undoLast()', browser);
+  assert.strictEqual(undoCount, 1);
+  assert.match(element('nextName').textContent, /STT 3/);
+  await vm.runInContext('enrollSelected()', browser);
+
+  // The skipped student can be enrolled later from the list.
+  const items = element('rosterList').children;
+  assert.strictEqual(items.length, 3);
+  items[0].onclick();
+  assert.match(element('nextName').textContent, /STT 1/);
+  await vm.runInContext('enrollSelected()', browser);
+  assert.strictEqual(enrollBodies[enrollBodies.length - 1], 'student_id=1');
+  assert.match(element('nextName').textContent, /đủ cả lớp/);
+  assert.strictEqual(element('count').textContent, 3);
+}
+
 testConfigRequestRecovery()
+  .then(testRosterEnrollment)
   .then(() => console.log('Maintenance portal HTML tests: PASS'))
   .catch((error) => { console.error(error); process.exitCode = 1; });

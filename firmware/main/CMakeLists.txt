@@ -13,6 +13,8 @@ idf_component_register(
     SRCS
         "app_main.c"
         "audio_feedback.c"
+        "class_roster.c"
+        "class_roster_codec.c"
         "attendance.c"
         "device_config.c"
         "device_config_codec.c"

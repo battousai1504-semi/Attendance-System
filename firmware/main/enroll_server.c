@@ -14,6 +14,7 @@
 #include "freertos/task.h"
 
 #include "audio_feedback.h"
+#include "class_roster.h"
 #include "device_config.h"
 #include "enroll_server.h"
 #include "face_engine.h"
@@ -29,6 +30,7 @@
 #define WIFI_SCAN_LIMIT            16
 #define CONFIG_JOB_TASK_STACK      8192
 #define CONFIG_JOB_TASK_PRIORITY   4
+#define ROSTER_UPLOAD_MAX_BYTES    8192
 
 static httpd_handle_t s_server;
 static esp_netif_t *s_ap_netif;
@@ -633,7 +635,8 @@ static esp_err_t handler_students(httpd_req_t *req)
         if (!first) err = httpd_resp_send_chunk(req, ",", 1);
         if (err != ESP_OK) break;
         char prefix[48];
-        snprintf(prefix, sizeof(prefix), "{\"id\":%u,\"name\":", (unsigned)id);
+        snprintf(prefix, sizeof(prefix), "{\"id\":%u,\"face_id\":%u,\"name\":",
+                 (unsigned)student.student_id, (unsigned)id);
         err = httpd_resp_send_chunk(req, prefix, HTTPD_RESP_USE_STRLEN);
         if (err == ESP_OK) err = send_json_string(req, student.name);
         if (err == ESP_OK) err = httpd_resp_send_chunk(req, ",\"class\":", HTTPD_RESP_USE_STRLEN);
@@ -655,7 +658,94 @@ static esp_err_t handler_students(httpd_req_t *req)
     return err;
 }
 
+/* ─── GET /roster ────────────────────────────────────────────── */
+static esp_err_t handler_roster_get(httpd_req_t *req)
+{
+    bool enrolled[CLASS_ROSTER_MAX_ID + 1] = {false};
+    int enrolled_count = 0;
+    for (uint16_t face = 1; face <= ENROLLMENT_CAPACITY; face++) {
+        student_info_t student;
+        if (student_db_get(face, &student) == ESP_OK &&
+            student.student_id <= CLASS_ROSTER_MAX_ID &&
+            !enrolled[student.student_id]) {
+            enrolled[student.student_id] = true;
+        }
+    }
+    httpd_resp_set_type(req, "application/json; charset=UTF-8");
+    esp_err_t err = httpd_resp_send_chunk(req, "{\"ok\":true,\"students\":[",
+                                          HTTPD_RESP_USE_STRLEN);
+    const int count = class_roster_count();
+    for (int index = 0; err == ESP_OK && index < count; index++) {
+        class_roster_entry_t entry;
+        if (!class_roster_get_at(index, &entry)) break;
+        const bool done = enrolled[entry.id];
+        if (done) enrolled_count++;
+        char prefix[40];
+        snprintf(prefix, sizeof(prefix), "%s{\"id\":%u,\"name\":",
+                 index == 0 ? "" : ",", (unsigned)entry.id);
+        err = httpd_resp_send_chunk(req, prefix, HTTPD_RESP_USE_STRLEN);
+        if (err == ESP_OK) err = send_json_string(req, entry.name);
+        if (err == ESP_OK) err = httpd_resp_send_chunk(req, ",\"class\":", HTTPD_RESP_USE_STRLEN);
+        if (err == ESP_OK) err = send_json_string(req, entry.class_name);
+        if (err == ESP_OK) {
+            err = httpd_resp_send_chunk(req, done ? ",\"enrolled\":true}" :
+                                        ",\"enrolled\":false}", HTTPD_RESP_USE_STRLEN);
+        }
+    }
+    if (err == ESP_OK) {
+        const int face_count = face_engine_get_enrolled_count();
+        char suffix[112];
+        snprintf(suffix, sizeof(suffix),
+                 "],\"count\":%d,\"enrolled_count\":%d,\"face_count\":%d,\"locked\":%s}",
+                 count, enrolled_count, face_count, face_count > 0 ? "true" : "false");
+        err = httpd_resp_send_chunk(req, suffix, HTTPD_RESP_USE_STRLEN);
+    }
+    if (err == ESP_OK) err = httpd_resp_send_chunk(req, NULL, 0);
+    return err;
+}
+
+/* ─── POST /roster ───────────────────────────────────────────── */
+static esp_err_t handler_roster_upload(httpd_req_t *req)
+{
+    /* Replacing the list under enrolled faces could silently move a face to
+     * another STT, so a new list requires an empty identity database. */
+    if (face_engine_get_enrolled_count() != 0) {
+        return send_config_error(req, "roster_locked_faces_enrolled");
+    }
+    char *body = NULL;
+    if (read_request_body(req, &body, ROSTER_UPLOAD_MAX_BYTES) != ESP_OK) {
+        return send_config_error(req, "roster_too_large_or_empty");
+    }
+    class_roster_error_t parse_error = CLASS_ROSTER_OK;
+    size_t line = 0;
+    const esp_err_t error = class_roster_replace(body, strlen(body),
+                                                 &parse_error, &line);
+    free(body);
+    char response[112];
+    if (error != ESP_OK) {
+        httpd_resp_set_status(req, HTTPD_400);
+        snprintf(response, sizeof(response), "{\"ok\":false,\"error\":\"%s\",\"line\":%u}",
+                 parse_error != CLASS_ROSTER_OK ? class_roster_error_code(parse_error)
+                                                : "roster_save_failed",
+                 (unsigned)line);
+    } else {
+        (void)student_db_set_enrollment_complete(false);
+        snprintf(response, sizeof(response), "{\"ok\":true,\"count\":%d}",
+                 class_roster_count());
+    }
+    httpd_resp_set_type(req, "application/json; charset=UTF-8");
+    return httpd_resp_send(req, response, HTTPD_RESP_USE_STRLEN);
+}
+
 /* ─── POST /enroll ───────────────────────────────────────────── */
+static esp_err_t send_enroll_error(httpd_req_t *req, const char *message)
+{
+    char response[192];
+    snprintf(response, sizeof(response), "{\"ok\":false,\"error\":\"%s\"}", message);
+    httpd_resp_set_type(req, "application/json; charset=UTF-8");
+    return httpd_resp_send(req, response, HTTPD_RESP_USE_STRLEN);
+}
+
 static esp_err_t handler_enroll(httpd_req_t *req)
 {
     char body[256] = {0};
@@ -672,49 +762,68 @@ static esp_err_t handler_enroll(httpd_req_t *req)
         }
         total += (size_t)received;
     }
-    if (total == 0) {
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "No body");
-        return ESP_FAIL;
-    }
     body[total] = '\0';
 
-    /* Parse form-encoded: name=...&class=... */
-    char name[48] = {0};
-    char class_name[16] = {0};
+    char name[STUDENT_NAME_MAX] = {0};
+    char class_name[STUDENT_CLASS_MAX] = {0};
+    char student_id_text[6] = {0};
+    const bool has_student_id =
+        form_get_value(body, "student_id", student_id_text, sizeof(student_id_text));
+    uint16_t student_id = 0;
+    const bool roster_mode = class_roster_count() > 0;
 
-    bool name_ok = form_get_value(body, "name", name, sizeof(name));
-    bool class_ok = form_get_value(body, "class", class_name, sizeof(class_name));
-
-    if (!name_ok || !class_ok || !valid_student_field(name, true) ||
-        !valid_student_field(class_name, false)) {
-        httpd_resp_set_type(req, "application/json");
-        httpd_resp_send(req, "{\"ok\":false,\"error\":\"Dữ liệu tên/lớp không hợp lệ hoặc quá dài\"}",
-                        HTTPD_RESP_USE_STRLEN);
-        return ESP_OK;
+    if (roster_mode) {
+        /* Name and class always come from the preloaded list so the Sheet
+         * roster and the SD greeting for this STT match exactly. */
+        char *end = NULL;
+        const long requested = has_student_id ? strtol(student_id_text, &end, 10) : 0;
+        class_roster_entry_t entry;
+        if (!has_student_id || end == student_id_text || *end != '\0' ||
+            requested < 1 || requested > CLASS_ROSTER_MAX_ID ||
+            !class_roster_get((uint16_t)requested, &entry)) {
+            return send_enroll_error(req, "Hãy chọn một học sinh trong danh sách lớp");
+        }
+        if (student_db_find_face((uint16_t)requested, NULL) == ESP_OK) {
+            char message[120];
+            snprintf(message, sizeof(message),
+                     "STT %ld đã đăng ký. Nếu chụp nhầm, hãy hoàn tác em cuối", requested);
+            return send_enroll_error(req, message);
+        }
+        student_id = entry.id;
+        snprintf(name, sizeof(name), "%s", entry.name);
+        snprintf(class_name, sizeof(class_name), "%s", entry.class_name);
+    } else {
+        bool name_ok = form_get_value(body, "name", name, sizeof(name));
+        bool class_ok = form_get_value(body, "class", class_name, sizeof(class_name));
+        if (has_student_id || !name_ok || !class_ok ||
+            !valid_student_field(name, true) ||
+            !valid_student_field(class_name, false)) {
+            return send_enroll_error(req, "Dữ liệu tên/lớp không hợp lệ hoặc quá dài");
+        }
     }
 
     if (face_engine_get_enrolled_count() >= STUDENT_MAX_COUNT) {
-        httpd_resp_set_type(req, "application/json");
-        httpd_resp_send(req, "{\"ok\":false,\"error\":\"Đã đạt giới hạn học sinh\"}",
-                        HTTPD_RESP_USE_STRLEN);
-        return ESP_OK;
+        return send_enroll_error(req, "Đã đạt giới hạn học sinh");
     }
 
     /* Thực hiện enroll khuôn mặt */
     face_engine_result_t result = face_engine_enroll();
-    char resp[128];
+    char resp[192];
     if (result.state == FACE_ENGINE_ENROLLED) {
         uint16_t face_id = (uint16_t)result.id;
-        esp_err_t db_err = student_db_set(face_id, name, class_name);
+        if (!roster_mode) student_id = face_id;
+        esp_err_t db_err = student_db_set(face_id, student_id, name, class_name);
         if (db_err == ESP_OK) {
             esp_err_t marker_err = student_db_set_enrollment_complete(false);
             if (marker_err != ESP_OK) {
                 ESP_LOGW(TAG, "Could not mark enrollment session active: %s",
                          esp_err_to_name(marker_err));
             }
-            snprintf(resp, sizeof(resp), "{\"ok\":true,\"face_id\":%u}", face_id);
+            snprintf(resp, sizeof(resp), "{\"ok\":true,\"face_id\":%u,\"student_id\":%u}",
+                     face_id, student_id);
             audio_feedback_notify(AUDIO_EVENT_ENROLL_SUCCESS);
-            ESP_LOGI(TAG, "Enrolled: id=%u name='%s' class='%s'", face_id, name, class_name);
+            ESP_LOGI(TAG, "Enrolled: face=%u student_id=%u name='%s' class='%s'",
+                     face_id, student_id, name, class_name);
         } else {
             ESP_LOGE(TAG, "Student metadata save failed: %s; rolling back face",
                      esp_err_to_name(db_err));
@@ -938,7 +1047,7 @@ esp_err_t enroll_server_start(const char *ap_ssid, const char *ap_pass)
      * default 4 KiB httpd stack and panic the board. */
     cfg.stack_size = 8192;
     cfg.lru_purge_enable = true;
-    cfg.max_uri_handlers = 20;
+    cfg.max_uri_handlers = 24;
     err = httpd_start(&s_server, &cfg);
     if (err != ESP_OK) goto fail;
 
@@ -947,6 +1056,12 @@ esp_err_t enroll_server_start(const char *ap_ssid, const char *ap_pass)
     static const httpd_uri_t uri_enroll   = { .uri = "/enroll",   .method = HTTP_POST, .handler = handler_enroll   };
     static const httpd_uri_t uri_undo     = { .uri = "/undo",     .method = HTTP_POST, .handler = handler_undo     };
     static const httpd_uri_t uri_done     = { .uri = "/done",     .method = HTTP_POST, .handler = handler_done     };
+    static const httpd_uri_t uri_roster_get = {
+        .uri = "/roster", .method = HTTP_GET, .handler = handler_roster_get
+    };
+    static const httpd_uri_t uri_roster_post = {
+        .uri = "/roster", .method = HTTP_POST, .handler = handler_roster_upload
+    };
     static const httpd_uri_t uri_reset = {
         .uri = "/reset-identities", .method = HTTP_POST,
         .handler = handler_reset_identities
@@ -1002,6 +1117,10 @@ esp_err_t enroll_server_start(const char *ap_ssid, const char *ap_pass)
     err = httpd_register_uri_handler(s_server, &uri_undo);
     if (err != ESP_OK) goto fail;
     err = httpd_register_uri_handler(s_server, &uri_done);
+    if (err != ESP_OK) goto fail;
+    err = httpd_register_uri_handler(s_server, &uri_roster_get);
+    if (err != ESP_OK) goto fail;
+    err = httpd_register_uri_handler(s_server, &uri_roster_post);
     if (err != ESP_OK) goto fail;
     err = httpd_register_uri_handler(s_server, &uri_reset);
     if (err != ESP_OK) goto fail;

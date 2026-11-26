@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "esp_log.h"
@@ -10,6 +11,8 @@
 #define NVS_NAMESPACE "student_db"
 #define NVS_ENROLLMENT_COMPLETE_KEY "enroll_done"
 #define TAG           "student_db"
+/* "name|class|NN" plus NUL */
+#define STUDENT_VALUE_MAX (STUDENT_NAME_MAX + STUDENT_CLASS_MAX + 8)
 
 static int hex_value(char value)
 {
@@ -59,18 +62,21 @@ esp_err_t student_db_init(void)
     return ESP_OK;
 }
 
-esp_err_t student_db_set(uint16_t face_id, const char *name, const char *class_name)
+esp_err_t student_db_set(uint16_t face_id, uint16_t student_id,
+                         const char *name, const char *class_name)
 {
-    if (face_id == 0 || face_id > STUDENT_MAX_COUNT || name == NULL ||
+    if (face_id == 0 || face_id > STUDENT_MAX_COUNT ||
+        student_id == 0 || student_id > STUDENT_MAX_COUNT || name == NULL ||
         class_name == NULL || name[0] == '\0' || strchr(name, '|') != NULL ||
         strchr(class_name, '|') != NULL || strlen(name) >= STUDENT_NAME_MAX ||
         strlen(class_name) >= STUDENT_CLASS_MAX) {
         return ESP_ERR_INVALID_ARG;
     }
 
-    /* Gói thành chuỗi "name|class" cho gọn */
-    char value[STUDENT_NAME_MAX + STUDENT_CLASS_MAX + 2];
-    snprintf(value, sizeof(value), "%s|%s", name, class_name);
+    /* Gói thành chuỗi "name|class|student_id" cho gọn */
+    char value[STUDENT_VALUE_MAX];
+    snprintf(value, sizeof(value), "%s|%s|%u", name, class_name,
+             (unsigned)student_id);
 
     char key[8];
     make_key(face_id, key, sizeof(key));
@@ -86,7 +92,8 @@ esp_err_t student_db_set(uint16_t face_id, const char *name, const char *class_n
     nvs_close(h);
 
     if (err == ESP_OK) {
-        ESP_LOGI(TAG, "Saved student id=%u name='%s' class='%s'", face_id, name, class_name);
+        ESP_LOGI(TAG, "Saved face=%u student_id=%u name='%s' class='%s'",
+                 face_id, student_id, name, class_name);
     }
     return err;
 }
@@ -123,7 +130,7 @@ esp_err_t student_db_get(uint16_t face_id, student_info_t *out)
     esp_err_t err = nvs_open(NVS_NAMESPACE, NVS_READONLY, &h);
     if (err != ESP_OK) return err;
 
-    char value[STUDENT_NAME_MAX + STUDENT_CLASS_MAX + 2];
+    char value[STUDENT_VALUE_MAX];
     size_t len = sizeof(value);
     err = nvs_get_str(h, key, value, &len);
     nvs_close(h);
@@ -132,9 +139,22 @@ esp_err_t student_db_get(uint16_t face_id, student_info_t *out)
 
     decode_legacy_url_encoding(value);
 
-    /* Parse "name|class" */
+    /* Parse "name|class|student_id"; legacy records omit student_id. */
     out->face_id = face_id;
+    out->student_id = face_id;
     char *sep = strchr(value, '|');
+    char *id_sep = sep != NULL ? strchr(sep + 1, '|') : NULL;
+    if (id_sep != NULL) {
+        char *end = NULL;
+        const unsigned long student_id = strtoul(id_sep + 1, &end, 10);
+        if (end == id_sep + 1 || *end != '\0' || student_id == 0 ||
+            student_id > STUDENT_MAX_COUNT) {
+            ESP_LOGE(TAG, "Corrupt student_id in face=%u record", face_id);
+            return ESP_ERR_INVALID_STATE;
+        }
+        out->student_id = (uint16_t)student_id;
+        *id_sep = '\0';
+    }
     if (sep) {
         size_t name_len = (size_t)(sep - value);
         if (name_len >= STUDENT_NAME_MAX) name_len = STUDENT_NAME_MAX - 1;
@@ -202,4 +222,20 @@ int student_db_count(void)
     }
     nvs_close(h);
     return count;
+}
+
+esp_err_t student_db_find_face(uint16_t student_id, uint16_t *face_id)
+{
+    if (student_id == 0 || student_id > STUDENT_MAX_COUNT) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    for (uint16_t id = 1; id <= STUDENT_MAX_COUNT; id++) {
+        student_info_t student;
+        if (student_db_get(id, &student) == ESP_OK &&
+            student.student_id == student_id) {
+            if (face_id != NULL) *face_id = id;
+            return ESP_OK;
+        }
+    }
+    return ESP_ERR_NOT_FOUND;
 }

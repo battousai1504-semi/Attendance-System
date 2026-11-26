@@ -23,8 +23,13 @@ ESP32-S3 camera → face match → durable local outbox ── HTTPS ──► A
                                                                 └─ CSV email report
 ```
 
-1. An administrator enrolls a face, name, and class through the robot's local
-   `RobotSetup` portal. The camera is connected internally on this board; no
+1. Before handover, the installer loads the class list into the robot; the
+   list's STT is the permanent Student ID for the robot, the `Students` sheet
+   and the SD greeting `/mp3/<1000+STT>.mp3`. At the school, a teacher only
+   joins `RobotSetup`, enters Wi-Fi, and captures each student's face from the
+   suggested list (absent students can be skipped and enrolled later). See the
+   [handover guide](HANDOVER_GUIDE.md). Without a loaded list, the portal falls
+   back to typing a name and class per face. The camera is connected internally on this board; no
    jumper wires are needed for the camera.
 2. The robot recognizes a face locally, applies a 60-second cooldown, and
    stages an event in flash *before* attempting HTTPS upload. Audio runs in a
@@ -98,8 +103,9 @@ and dashboard logic. It does **not** replace the
    setup value; it is never returned to the browser. A new configuration is
    saved only after the connectivity checks pass. Enroll students at
    `http://192.168.4.1/`.
-3. Prepare the named MP3 greetings using the robot's actual Student IDs, not
-   row numbers in a class list. See the [audio roster guide](AUDIO_CLASS_ROSTER_GUIDE.md)
+3. Build the class roster package with `tools/build_class_roster.py`, prepare
+   one MP3 greeting per STT, and verify the SD card with the same tool. See the
+   [handover guide](HANDOVER_GUIDE.md), [audio roster guide](AUDIO_CLASS_ROSTER_GUIDE.md)
    and [DFPlayer test guide](P3_TEST_GUIDE.md).
 4. A teacher signs in to the dashboard, starts the appropriate morning or
    afternoon session, enters the CSV recipient email, and reviews attendance.

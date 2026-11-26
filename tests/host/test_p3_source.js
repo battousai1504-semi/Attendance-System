@@ -38,7 +38,13 @@ assert.match(audio, /\.baud_rate = 9600/);
 assert.match(audio, /xQueueSend\(s_queue, &job, 0\)/);
 assert.match(audio, /AUDIO_CONFIG_MAGIC/);
 assert.match(audio, /crc32_bytes/);
-assert.match(app, /audio_feedback_notify_attendance\(\(uint16_t\)result->id\)/);
+// Greeting, cooldown and cloud ID all follow the class-list STT, never the
+// internal face index (they differ when a student is enrolled out of order).
+assert.match(app, /const uint16_t student_id = student\.student_id;/);
+assert.match(app, /audio_feedback_notify_attendance\(student_id\)/);
+assert.match(app, /attendance_prepare\(student_id, "FACE"/);
+assert.match(app, /rec\.student_id\s*=\s*student_id;/);
+assert.doesNotMatch(app, /notify_attendance\(\(uint16_t\)result->id\)/);
 assert.match(audio, /AUDIO_FEEDBACK_STUDENT_TRACK_BASE \+ student_id/);
 assert.match(audio, /AUDIO_GREETING_GUARD_MS/);
 assert.match(audio, /Student greeting %u missing; using generic success track/);

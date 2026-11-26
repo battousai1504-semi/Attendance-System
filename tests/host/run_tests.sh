@@ -9,6 +9,7 @@ outbox_test_binary="/tmp/robot_attendance_outbox_tests"
 policy_test_binary="/tmp/robot_attendance_policy_tests"
 ota_manifest_test_binary="/tmp/robot_attendance_ota_manifest_tests"
 dfplayer_test_binary="/tmp/robot_attendance_dfplayer_tests"
+roster_test_binary="/tmp/robot_attendance_roster_tests"
 
 gcc \
   -std=c11 \
@@ -88,6 +89,17 @@ gcc \
 
 "${dfplayer_test_binary}"
 
+gcc \
+  -std=c11 \
+  -Wall -Wextra -Werror \
+  -I"${repo_dir}/tests/host/stubs" \
+  -I"${repo_dir}/firmware/main" \
+  "${repo_dir}/firmware/main/class_roster_codec.c" \
+  "${repo_dir}/tests/host/test_class_roster.c" \
+  -o "${roster_test_binary}"
+
+"${roster_test_binary}"
+
 attendance_node_bin="${NODE_BIN:-node}"
 if ! command -v "${attendance_node_bin}" >/dev/null 2>&1; then
   echo "Node.js is required for firmware source tests; set NODE_BIN to its executable" >&2
@@ -100,3 +112,4 @@ fi
 "${attendance_node_bin}" "${repo_dir}/tests/host/test_p3_source.js"
 python3 "${repo_dir}/tests/host/test_prepare_audio_sd.py"
 python3 "${repo_dir}/tests/host/test_audio_roster_plan.py"
+python3 "${repo_dir}/tests/host/test_build_class_roster.py"

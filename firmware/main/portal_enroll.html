@@ -6,84 +6,301 @@
 <title>Đăng ký khuôn mặt</title>
 <style>
 body{margin:0;font-family:sans-serif;background:#0f172a;color:#e2e8f0;padding:16px}
-h1{color:#38bdf8;text-align:center}
-.card{background:#1e293b;border-radius:12px;padding:20px;max-width:440px;margin:16px auto}
+h1{color:#38bdf8;text-align:center;margin:8px 0}
+.card{background:#1e293b;border-radius:12px;padding:20px;max-width:460px;margin:16px auto}
 label{display:block;margin-bottom:4px;color:#94a3b8;font-size:.9em}
 input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #334155;border-radius:8px;background:#0f172a;color:#e2e8f0;font-size:1em;margin-bottom:12px}
 button{width:100%;padding:12px;border:0;border-radius:8px;font-size:1em;cursor:pointer;margin-bottom:8px;color:#fff}
 button:disabled{opacity:.55}
-.enroll{background:#0ea5e9}
+.enroll{background:#0ea5e9;font-size:1.15em;padding:16px}
+.skip{background:#475569}
 .undo{background:#b45309}
 .done{background:#16a34a}
 .reset{background:#991b1b;margin-top:18px}
+.secondary{background:#334155}
 .config{display:block;text-align:center;background:#475569;color:#fff;text-decoration:none;padding:12px;border-radius:8px;margin-bottom:16px}
 #progress{padding:10px;background:#0f172a;border-radius:8px;margin-bottom:14px}
-#students{max-height:190px;overflow:auto;padding-left:28px;color:#cbd5e1}
+#next{background:#0c4a6e;border-radius:10px;padding:14px;margin-bottom:12px;text-align:center}
+#nextLabel{color:#7dd3fc;font-size:.9em}
+#nextName{font-size:1.5em;font-weight:bold;margin:6px 0}
+#nextClass{color:#bae6fd}
+.hint{color:#94a3b8;font-size:.9em}
+#rosterList,#students{max-height:260px;overflow:auto;padding-left:0;list-style:none;color:#cbd5e1}
+#rosterList li{padding:6px 8px;border-radius:6px;cursor:pointer}
+#rosterList li.current{background:#0c4a6e;color:#fff}
+#rosterList li.enrolled{color:#86efac;cursor:default}
+#rosterList li.skipped{color:#fcd34d}
 #students li{padding:3px 0}
 #status{text-align:center;padding:10px;border-radius:8px;margin-top:8px;display:none}
 .ok{background:#14532d;color:#86efac}
 .err{background:#450a0a;color:#fca5a5}
+details{margin-top:14px;color:#94a3b8}
+summary{cursor:pointer;padding:6px 0}
 </style>
 </head>
 <body>
-<h1>🎓 Đăng ký học sinh</h1>
+<h1>🎓 Đăng ký khuôn mặt học sinh</h1>
 <div class='card'>
-<a class='config' href='/config'>⚙ Cấu hình Wi-Fi và cloud</a>
-<div id='progress'>Đã đăng ký: <b id='count'>0</b> / <span id='capacity'>50</span>
+<a class='config' href='/config'>⚙ Cấu hình Wi-Fi</a>
+<div id='progress'>Đã đăng ký: <b id='count'>0</b> / <span id='capacity'>50</span></div>
+<div id='dbwarning' class='err' style='display:none;margin-bottom:12px;padding:10px'></div>
+
+<div id='rosterMode' style='display:none'>
+<div id='next'>
+<div id='nextLabel'>Học sinh tiếp theo</div>
+<div id='nextName'>—</div>
+<div id='nextClass'></div>
 </div>
-<div id='dbwarning' class='err' style='display:none;margin-bottom:12px;padding:10px'>
+<p class='hint'>Mời em đứng cách camera 40–80 cm, nhìn thẳng, chỉ một khuôn mặt trong khung hình, ánh sáng đều.</p>
+<button id='rosterEnrollBtn' class='enroll' onclick='enrollSelected()'>📸 Chụp &amp; đăng ký em này</button>
+<button id='skipBtn' class='skip' onclick='skipSelected()'>⏭ Bỏ qua (em vắng, đăng ký bù sau)</button>
+<p class='hint'>Bấm vào tên trong danh sách để chọn em khác.</p>
+<ul id='rosterList'></ul>
 </div>
-<ol id='students'>
-</ol>
-<button class='config' type='button' onclick='downloadVoiceRoster()'>⬇ Tải danh sách ID làm lời chào</button>
-<p style='color:#94a3b8'>File này có tên học sinh; giữ riêng tư và không đưa lên Git.</p>
+
+<div id='manualMode' style='display:none'>
+<ol id='students'></ol>
 <label>Họ tên học sinh</label>
 <input id='name' type='text' placeholder='Nguyễn Văn A' autocomplete='off'>
 <label>Lớp</label>
 <input id='cls' type='text' placeholder='Ví dụ: 4A2' autocomplete='off'>
-<button id='enrollBtn' class='enroll' onclick='doEnroll()'>📸 Chụp & Đăng ký</button>
-<button class='undo' onclick='undoLast()'>↩ Hoàn tác em cuối</button>
-<button class='done' onclick='doneSession()'>✅ Kết thúc buổi đăng ký</button>
-<button class='reset' onclick='resetIdentities()'>🗑 Xóa toàn bộ danh tính</button>
-<div id='status'>
+<button id='enrollBtn' class='enroll' onclick='doEnroll()'>📸 Chụp &amp; Đăng ký</button>
 </div>
+
+<button class='undo' onclick='undoLast()'>↩ Hoàn tác em vừa chụp</button>
+<button class='done' onclick='doneSession()'>✅ Kết thúc buổi đăng ký</button>
+
+<details id='adminBox'>
+<summary>Quản trị viên</summary>
+<div id='rosterUpload'>
+<p>Nạp danh sách lớp (file <b>class_roster.txt</b> tạo bằng công cụ trên máy tính). Chỉ nạp được khi robot chưa có khuôn mặt nào.</p>
+<input id='rosterFile' type='file' accept='.txt,text/plain'>
+<button class='secondary' onclick='uploadRoster()'>⬆ Nạp danh sách lớp</button>
+</div>
+<button class='secondary' type='button' onclick='downloadVoiceRoster()'>⬇ Tải danh sách đã đăng ký (student-voice-roster.json)</button>
+<p>File có tên học sinh; giữ riêng tư.</p>
+<button class='reset' onclick='resetIdentities()'>🗑 Xóa toàn bộ khuôn mặt</button>
+</details>
+<div id='status'></div>
 </div>
 <script>
+let rosterData = {students: [], count: 0, locked: false};
+const skipped = new Set();
+let selectedId = null;
+let lastEnrolledId = null;
+let busy = false;
+
+function el(id) { return document.getElementById(id); }
+
 function showStatus(message, ok) {
-  const element = document.getElementById('status');
+  const element = el('status');
   element.textContent = message;
   element.className = ok ? 'ok' : 'err';
   element.style.display = 'block';
 }
 
+function rosterMode() { return rosterData.count > 0; }
+
+function pending() {
+  return rosterData.students.filter((s) => !s.enrolled);
+}
+
+function chooseNext(afterId) {
+  const open = pending().filter((s) => !skipped.has(s.id));
+  const after = open.find((s) => afterId !== null && s.id > afterId);
+  const chosen = after || open[0] || null;
+  selectedId = chosen ? chosen.id : null;
+}
+
+function selectedStudent() {
+  return rosterData.students.find((s) => s.id === selectedId) || null;
+}
+
+function renderRoster() {
+  const current = selectedStudent();
+  if (!current || current.enrolled) chooseNext(selectedId);
+  const student = selectedStudent();
+  const remaining = pending();
+  if (student) {
+    el('nextLabel').textContent = skipped.has(student.id)
+      ? 'Đăng ký bù cho em đã bỏ qua' : 'Học sinh tiếp theo';
+    el('nextName').textContent = 'STT ' + student.id + ' · ' + student.name;
+    el('nextClass').textContent = 'Lớp ' + student.class;
+  } else if (remaining.length) {
+    el('nextLabel').textContent = 'Còn ' + remaining.length + ' em đã bỏ qua';
+    el('nextName').textContent = 'Bấm vào tên trong danh sách để đăng ký bù';
+    el('nextClass').textContent = '';
+  } else {
+    el('nextLabel').textContent = 'Hoàn tất';
+    el('nextName').textContent = 'Đã đăng ký đủ cả lớp 🎉';
+    el('nextClass').textContent = 'Bấm “Kết thúc buổi đăng ký” để bắt đầu điểm danh.';
+  }
+  el('rosterEnrollBtn').disabled = busy || !student;
+  el('skipBtn').disabled = busy || !student;
+
+  const list = el('rosterList');
+  list.textContent = '';
+  rosterData.students.forEach((s) => {
+    const item = document.createElement('li');
+    const mark = s.enrolled ? '✅' : skipped.has(s.id) ? '⏭' : '⬜';
+    item.textContent = mark + ' ' + s.id + '. ' + s.name;
+    item.className = s.enrolled ? 'enrolled'
+      : s.id === selectedId ? 'current' : skipped.has(s.id) ? 'skipped' : '';
+    if (!s.enrolled) {
+      item.onclick = () => { selectedId = s.id; renderRoster(); };
+    }
+    list.appendChild(item);
+  });
+}
+
+function renderManual(students) {
+  const list = el('students');
+  list.textContent = '';
+  students.forEach((student) => {
+    const item = document.createElement('li');
+    item.textContent = 'ID ' + student.id + ': ' + student.name +
+      (student.class ? ' — ' + student.class : '');
+    list.appendChild(item);
+  });
+}
+
 async function refreshStudents() {
   try {
-    const response = await fetch('/students');
-    const data = await response.json();
-    if (!response.ok || !data.ok) throw new Error('Không đọc được danh sách học sinh');
-    document.getElementById('count').textContent = data.count;
-    document.getElementById('capacity').textContent = data.capacity;
-
-    const warning = document.getElementById('dbwarning');
+    const [studentsResponse, rosterResponse] = await Promise.all([
+      fetch('/students'), fetch('/roster'),
+    ]);
+    const data = await studentsResponse.json();
+    const roster = await rosterResponse.json();
+    if (!studentsResponse.ok || !data.ok || !rosterResponse.ok || !roster.ok) {
+      throw new Error('robot trả lỗi');
+    }
+    rosterData = roster;
+    const warning = el('dbwarning');
     if (!data.consistent) {
       warning.textContent = 'Dữ liệu không đồng bộ: ' + data.face_count +
-        ' khuôn mặt, ' + data.count + ' học sinh. Hãy hoàn tác hoặc xóa toàn bộ danh tính.';
+        ' khuôn mặt, ' + data.count + ' học sinh. Hãy hoàn tác hoặc xóa toàn bộ khuôn mặt.';
       warning.style.display = 'block';
     } else {
       warning.style.display = 'none';
     }
-
-    const list = document.getElementById('students');
-    list.textContent = '';
-    data.students.forEach((student) => {
-      const item = document.createElement('li');
-      item.textContent = 'ID ' + student.id + ': ' + student.name +
-        (student.class ? ' — ' + student.class : '');
-      list.appendChild(item);
-    });
+    el('rosterUpload').style.display = roster.locked ? 'none' : 'block';
+    if (rosterMode()) {
+      el('count').textContent = roster.enrolled_count;
+      el('capacity').textContent = roster.count;
+      el('rosterMode').style.display = 'block';
+      el('manualMode').style.display = 'none';
+      renderRoster();
+    } else {
+      el('count').textContent = data.count;
+      el('capacity').textContent = data.capacity;
+      el('rosterMode').style.display = 'none';
+      el('manualMode').style.display = 'block';
+      el('adminBox').open = data.count === 0;
+      renderManual(data.students);
+    }
   } catch (error) {
     showStatus('Không đọc được danh sách học sinh: ' + error.message, false);
   }
+}
+
+async function postEnroll(body) {
+  const response = await fetch('/enroll', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: body,
+  });
+  return response.json();
+}
+
+async function enrollSelected() {
+  const student = selectedStudent();
+  if (!student || busy) return;
+  busy = true;
+  renderRoster();
+  showStatus('⏳ Đang chụp ' + student.name + '; chỉ để một khuôn mặt trước camera...', true);
+  try {
+    const data = await postEnroll('student_id=' + encodeURIComponent(student.id));
+    if (data.ok) {
+      skipped.delete(student.id);
+      lastEnrolledId = student.id;
+      showStatus('✅ Đã đăng ký STT ' + student.id + ': ' + student.name, true);
+    } else {
+      showStatus('❌ ' + data.error + '. Thử lại hoặc chỉnh ánh sáng/khoảng cách.', false);
+    }
+  } catch (error) {
+    showStatus('❌ Lỗi kết nối với robot', false);
+  } finally {
+    busy = false;
+    await refreshStudents();
+  }
+}
+
+function skipSelected() {
+  const student = selectedStudent();
+  if (!student) return;
+  skipped.add(student.id);
+  showStatus('⏭ Đã bỏ qua STT ' + student.id + ': ' + student.name +
+    '. Có thể đăng ký bù bất cứ lúc nào.', true);
+  chooseNext(student.id);
+  renderRoster();
+}
+
+async function doEnroll() {
+  const nameInput = el('name');
+  const name = nameInput.value.trim();
+  const className = el('cls').value.trim();
+  const button = el('enrollBtn');
+  if (!name) {
+    showStatus('Vui lòng nhập tên học sinh', false);
+    nameInput.focus();
+    return;
+  }
+  button.disabled = true;
+  showStatus('⏳ Đang chụp; chỉ để một khuôn mặt trước camera...', true);
+  try {
+    const data = await postEnroll('name=' + encodeURIComponent(name) +
+      '&class=' + encodeURIComponent(className));
+    if (data.ok) {
+      showStatus('✅ Đã đăng ký ID ' + data.student_id + ': ' + name, true);
+      nameInput.value = '';
+      nameInput.focus();
+      await refreshStudents();
+    } else {
+      showStatus('❌ Lỗi: ' + data.error, false);
+    }
+  } catch (error) {
+    showStatus('❌ Lỗi kết nối với robot', false);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function uploadRoster() {
+  const file = el('rosterFile').files[0];
+  if (!file) {
+    showStatus('Hãy chọn file class_roster.txt', false);
+    return;
+  }
+  try {
+    const text = await file.text();
+    const response = await fetch('/roster', {
+      method: 'POST',
+      headers: {'Content-Type': 'text/plain; charset=UTF-8'},
+      body: text,
+    });
+    const data = await response.json();
+    if (data.ok) {
+      skipped.clear();
+      selectedId = null;
+      showStatus('✅ Đã nạp danh sách lớp: ' + data.count + ' học sinh', true);
+    } else {
+      showStatus('❌ Không nạp được: ' + data.error +
+        (data.line ? ' (dòng ' + data.line + ')' : ''), false);
+    }
+  } catch (error) {
+    showStatus('❌ Lỗi kết nối với robot', false);
+  }
+  await refreshStudents();
 }
 
 async function downloadVoiceRoster() {
@@ -101,53 +318,21 @@ async function downloadVoiceRoster() {
     anchor.download = 'student-voice-roster.json';
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showStatus('Đã tải danh sách ID để chuẩn bị lời chào trên thẻ SD.', true);
+    showStatus('Đã tải danh sách học sinh đã đăng ký.', true);
   } catch (error) {
-    showStatus('Không tải được danh sách ID: ' + error.message, false);
-  }
-}
-
-async function doEnroll() {
-  const nameInput = document.getElementById('name');
-  const name = nameInput.value.trim();
-  const className = document.getElementById('cls').value.trim();
-  const button = document.getElementById('enrollBtn');
-  if (!name) {
-    showStatus('Vui lòng nhập tên học sinh', false);
-    nameInput.focus();
-    return;
-  }
-
-  button.disabled = true;
-  showStatus('⏳ Đang chụp; chỉ để một khuôn mặt trước camera...', true);
-  try {
-    const response = await fetch('/enroll', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-      body: 'name=' + encodeURIComponent(name) +
-        '&class=' + encodeURIComponent(className),
-    });
-    const data = await response.json();
-    if (data.ok) {
-      showStatus('✅ Đã đăng ký ID ' + data.face_id + ': ' + name, true);
-      nameInput.value = '';
-      nameInput.focus();
-      await refreshStudents();
-    } else {
-      showStatus('❌ Lỗi: ' + data.error, false);
-    }
-  } catch (error) {
-    showStatus('❌ Lỗi kết nối với robot', false);
-  } finally {
-    button.disabled = false;
+    showStatus('Không tải được danh sách: ' + error.message, false);
   }
 }
 
 async function undoLast() {
-  if (!confirm('Xóa học sinh vừa đăng ký cuối cùng?')) return;
+  if (!confirm('Xóa khuôn mặt vừa chụp gần nhất?')) return;
   try {
     const data = await (await fetch('/undo', {method: 'POST'})).json();
-    showStatus(data.ok ? 'Đã xóa ID ' + data.removed_id : '❌ Lỗi: ' + data.error, data.ok);
+    showStatus(data.ok ? 'Đã xóa khuôn mặt vừa chụp; hãy chụp lại.' : '❌ Lỗi: ' + data.error, data.ok);
+    if (data.ok && lastEnrolledId !== null) {
+      selectedId = lastEnrolledId;
+      lastEnrolledId = null;
+    }
     await refreshStudents();
   } catch (error) {
     showStatus('❌ Lỗi kết nối với robot', false);
@@ -155,7 +340,12 @@ async function undoLast() {
 }
 
 async function doneSession() {
-  if (!confirm('Đã đăng ký xong tất cả học sinh trong lớp?')) return;
+  const missing = rosterMode() ? pending().length : 0;
+  const question = missing > 0
+    ? 'Còn ' + missing + ' em chưa đăng ký. Robot vẫn điểm danh các em đã đăng ký; ' +
+      'khi các em đi học lại, giữ nút BOOT 2,5 giây để đăng ký bù. Kết thúc buổi đăng ký?'
+    : 'Đã đăng ký xong tất cả học sinh trong lớp?';
+  if (!confirm(question)) return;
   try {
     const data = await (await fetch('/done', {method: 'POST'})).json();
     showStatus(data.ok
@@ -167,7 +357,7 @@ async function doneSession() {
 }
 
 async function resetIdentities() {
-  const code = prompt('Thao tác này xóa toàn bộ khuôn mặt và danh sách học sinh. Nhập RESET để xác nhận:');
+  const code = prompt('Thao tác này xóa toàn bộ khuôn mặt đã đăng ký (danh sách lớp được giữ). Nhập RESET để xác nhận:');
   if (code !== 'RESET') return;
   try {
     const data = await (await fetch('/reset-identities', {
@@ -175,7 +365,9 @@ async function resetIdentities() {
       headers: {'Content-Type': 'application/x-www-form-urlencoded'},
       body: 'confirm=RESET',
     })).json();
-    showStatus(data.ok ? 'Đã xóa toàn bộ danh tính' : '❌ Lỗi: ' + data.error, data.ok);
+    showStatus(data.ok ? 'Đã xóa toàn bộ khuôn mặt' : '❌ Lỗi: ' + data.error, data.ok);
+    skipped.clear();
+    selectedId = null;
     await refreshStudents();
   } catch (error) {
     showStatus('❌ Lỗi kết nối với robot', false);
@@ -183,7 +375,6 @@ async function resetIdentities() {
 }
 
 refreshStudents();
-document.getElementById('name').focus();
 </script>
 </body>
 </html>

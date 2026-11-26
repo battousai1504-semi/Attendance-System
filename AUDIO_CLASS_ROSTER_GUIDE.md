@@ -1,55 +1,51 @@
-# Ghi lời chào theo danh sách lớp trên Ubuntu
+# Lời chào theo danh sách lớp trên Ubuntu
 
-Với một danh sách lớp dạng Excel, trước tiên xác nhận tên và năm học còn hiệu
-lực. Cột **STT trong Excel không phải Student ID của robot**; mapping âm thanh
-luôn dựa trên ID do robot cấp sau khi đăng ký khuôn mặt.
+Robot dùng **STT trong danh sách lớp làm Student ID** khi danh sách lớp đã được
+nạp vào robot (xem [HANDOVER_GUIDE.md](HANDOVER_GUIDE.md)). Vì vậy có thể thu
+âm và chuẩn bị thẻ SD **trước** khi chụp mặt: lời chào của STT `N` luôn là
+`/mp3/<1000+N>.mp3`, bất kể học sinh được chụp mặt theo thứ tự nào.
 
-1. Đăng ký khuôn mặt và tên đúng dấu trên robot. Khi nối vào AP `RobotSetup`, mở
-   `http://192.168.4.1/` để xem danh sách. Lưu JSON robot làm nguồn ID:
+1. Tạo gói danh sách lớp và kiểm tra tên (STT trùng, tên trùng, tên quá dài):
 
    ```bash
-   mkdir -p audio-source
-   curl --fail --silent --show-error http://192.168.4.1/students -o audio-source/students.json
+   python3 tools/build_class_roster.py /duong-dan/danh-sach-lop.xlsx \
+     --class 5A1 --out audio-source/5A1
    ```
 
-   Giữ `audio-source/` trên máy cá nhân; Git đã bỏ qua thư mục này.
+   Soát `audio-source/5A1/class_roster.txt` với giáo viên. Giữ `audio-source/`
+   trên máy cá nhân; Git đã bỏ qua thư mục này.
 
-2. Tạo bảng câu đọc. Script chỉ ghép **tên trùng khớp** với robot, báo lỗi nếu
-   tên sai dấu/thiếu hoặc ID trùng; không bao giờ lấy STT Excel làm ID:
+2. Với mỗi dòng `N|Họ tên|Lớp`, thu **một file trọn câu** “Xin chào [họ tên],
+   bạn đã điểm danh thành công.” và đặt tên `student_00NN.mp3` (ví dụ STT 7 →
+   `student_0007.mp3`). Không ghép nhiều đoạn khi phát. Xuất MP3 mono, giữ âm
+   lượng các file gần nhau. Sáu file hệ thống cũng phải có: `ready.mp3`,
+   `attendance_success.mp3`, `duplicate.mp3`, `time_unavailable.mp3`,
+   `enroll_success.mp3`, `system_error.mp3`.
 
-   ```bash
-   python3 tools/plan_audio_from_xlsx.py \
-     /duong-dan/danh-sach-lop.xlsx \
-     audio-source/students.json > audio-source/recording-plan.csv
-   ```
-
-   Mở CSV và soát tên cùng câu đọc với giáo viên. Ví dụ nếu robot báo ID 7 cho
-   một học sinh, thu **một file trọn câu** “Xin chào [họ tên], bạn đã điểm danh
-   thành công.” với tên `student_0007.mp3`. Chương trình sẽ chép nó thành
-   `/mp3/1007.mp3` trên thẻ. Không ghép ba đoạn âm thanh khi phát.
-
-3. Dùng điện thoại hoặc Audacity thu từng câu ở nơi yên tĩnh, rồi xuất MP3
-   mono. Giữ âm lượng các file gần nhau. Đặt vào `audio-source/` đúng tên cột
-   `File ghi âm` của CSV. Sáu file hệ thống cũng phải có:
-   `ready.mp3`, `attendance_success.mp3`, `duplicate.mp3`,
-   `time_unavailable.mp3`, `enroll_success.mp3`, `system_error.mp3`.
-
-4. Cắm thẻ microSD và xác định **đúng mountpoint** bằng `lsblk -f`. Sao lưu thẻ
-   trước khi chép. Sau đó chạy (thay mountpoint thực tế):
+3. Cắm thẻ microSD, xác định **đúng mountpoint** bằng `lsblk -f`, sao lưu thẻ
+   rồi chép. Thư mục đích là `/mp3/` trên thẻ: `0001.mp3`…`0006.mp3` cho câu hệ
+   thống theo thứ tự trên, `10NN.mp3` cho STT `NN`. Sau đó kiểm tra:
 
    ```bash
-   bash tools/prepare_audio_sd.sh audio-source /media/$USER/TEN_THE audio-source/students.json
+   python3 tools/build_class_roster.py /duong-dan/danh-sach-lop.xlsx \
+     --class 5A1 --out audio-source/5A1 --sd /media/$USER/TEN_THE
    sync
    ```
 
-   Script kiểm tra thiếu file trước khi chép và từ chối thẻ còn lời chào ID cũ
-   không thuộc roster hiện tại. Không format hay xóa thẻ chỉ để chạy lại.
+   Script liệt kê từng file thiếu kèm STT/tên và cảnh báo clip thừa không thuộc
+   danh sách. Chỉ giao thẻ khi script báo đủ.
 
-5. Lắp thẻ vào DFPlayer, mở portal `/config` → **Âm thanh** → **Kiểm tra lời
-   chào theo học sinh**, nhập vài Student ID ở đầu/giữa/cuối danh sách và nghe
-   tên có đúng không. Cuối cùng thử điểm danh thật, kiểm tra Sheet và âm thanh.
+4. Lắp thẻ vào DFPlayer khi đã tắt nguồn, mở portal `/config` → **Âm thanh** →
+   **Kiểm tra lời chào theo học sinh**, nhập vài STT đầu/giữa/cuối và nghe tên.
 
-Khi thêm/chuyển học sinh, lấy lại `students.json`, cập nhật bảng câu đọc, chỉ
-thu file cần thay đổi và kiểm tra mapping trước khi chép SD. Nếu Excel là danh
-sách cũ, hãy sửa nguồn tên và xác nhận với giáo viên trước; không tự sửa tên
-robot hoặc gắn file audio theo thứ tự dòng.
+Khi lớp có thêm học sinh: thêm dòng STT mới vào Excel, thu thêm đúng một file,
+chép lên thẻ và thêm một dòng vào sheet `Students`. Danh sách trên robot chỉ
+thay được khi robot chưa có khuôn mặt nào, nên nếu đã đăng ký mặt thì phải xóa
+toàn bộ khuôn mặt và đăng ký lại cả lớp.
+
+## Robot cũ chưa nạp danh sách lớp
+
+Robot không có danh sách lớp sẽ dùng chế độ gõ tên tay: ID là thứ tự chụp mặt.
+Khi đó lấy `curl -fsS http://192.168.4.1/students -o students.json` sau khi
+đăng ký và dùng `tools/plan_audio_from_xlsx.py` cùng `tools/prepare_audio_sd.sh`
+như trước. Chế độ này không phù hợp để bàn giao từ xa.

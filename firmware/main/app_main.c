@@ -34,6 +34,7 @@
 #include "audio_feedback.h"
 #include "app_version.h"
 #include "board_pins.h"
+#include "class_roster.h"
 #include "device_config.h"
 #include "enroll_server.h"
 #include "face_engine.h"
@@ -220,16 +221,19 @@ static void on_recognized(const face_engine_result_t *result)
     }
     const char *name = student.name;
     const char *class_name = student.class_name;
+    /* The class-list STT, not the internal face index, identifies the
+     * student on the Sheet, in the cooldown table and on the SD card. */
+    const uint16_t student_id = student.student_id;
 
     /* Prepare first, then persist to the outbox before accepting the event. */
     attendance_entry_t entry = {0};
-    attendance_result_t att = attendance_prepare((uint16_t)result->id, "FACE", &entry);
+    attendance_result_t att = attendance_prepare(student_id, "FACE", &entry);
 
     if (att == ATTENDANCE_RECORDED) {
         bool upload_staged = false;
         if (s_upload_enabled) {
             upload_record_t rec = {0};
-            rec.student_id       = (uint16_t)result->id;
+            rec.student_id       = student_id;
             rec.confidence_milli = result->similarity_milli;
             snprintf(rec.event_id, sizeof(rec.event_id), "%s", entry.event_id);
             snprintf(rec.device_id, sizeof(rec.device_id), "%s",
@@ -257,11 +261,12 @@ static void on_recognized(const face_engine_result_t *result)
         if (upload_staged) http_upload_notify();
         /* The SD card maps this stable face/student ID to one complete spoken
          * sentence: “Xin chào <tên>, bạn đã điểm danh thành công”. */
-        audio_feedback_notify_attendance((uint16_t)result->id);
+        audio_feedback_notify_attendance(student_id);
 
         led_blink(2, 150);   /* 2 nháy nhanh = thành công */
-        ESP_LOGI(TAG, "✅ ĐIỂM DANH: %s (%s) conf=%d‰",
-                 name, class_name, result->similarity_milli);
+        ESP_LOGI(TAG, "✅ ĐIỂM DANH: STT %u %s (%s) face=%d conf=%d‰",
+                 student_id, name, class_name, result->id,
+                 result->similarity_milli);
 
     } else if (att == ATTENDANCE_DUPLICATE) {
         audio_feedback_notify(AUDIO_EVENT_ATTENDANCE_DUPLICATE);
@@ -385,6 +390,12 @@ void app_main(void)
 
     /* Student DB */
     ESP_ERROR_CHECK(student_db_init());
+    /* A corrupt roster only disables roster-guided enrollment; recognition
+     * uses the per-face metadata already stored in student_db. */
+    const esp_err_t roster_error = class_roster_init();
+    if (roster_error != ESP_OK) {
+        ESP_LOGE(TAG, "Class roster unavailable: %s", esp_err_to_name(roster_error));
+    }
 
     if (!esp_psram_is_initialized() ||
         heap_caps_get_total_size(MALLOC_CAP_SPIRAM) == 0) {
