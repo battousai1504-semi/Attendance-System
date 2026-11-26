@@ -933,6 +933,10 @@ esp_err_t enroll_server_start(const char *ap_ssid, const char *ap_pass)
 
     /* Khởi động HTTP server */
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
+    /* /done and /config/status load the A/B runtime config: the handler's
+     * device_config_values_t plus the loader's two-slot snapshot overflow the
+     * default 4 KiB httpd stack and panic the board. */
+    cfg.stack_size = 8192;
     cfg.lru_purge_enable = true;
     cfg.max_uri_handlers = 20;
     err = httpd_start(&s_server, &cfg);

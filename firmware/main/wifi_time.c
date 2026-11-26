@@ -104,8 +104,12 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
     if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
         esp_wifi_connect();
     } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+        const wifi_event_sta_disconnected_t *disconnected =
+            (const wifi_event_sta_disconnected_t *)event_data;
+        const int reason = disconnected != NULL ? (int)disconnected->reason : -1;
         if (s_retry_count++ < WIFI_MAX_RETRIES) {
-            ESP_LOGW(TAG, "Wi-Fi disconnected; retry %d/%d", s_retry_count, WIFI_MAX_RETRIES);
+            ESP_LOGW(TAG, "Wi-Fi disconnected (reason=%d); retry %d/%d",
+                     reason, s_retry_count, WIFI_MAX_RETRIES);
             esp_wifi_connect();
         } else {
             s_state = WIFI_TIME_FAILED;

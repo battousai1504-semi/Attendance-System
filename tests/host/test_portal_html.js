@@ -10,6 +10,10 @@ const html = fs.readFileSync(path.join(__dirname, '..', '..', 'firmware',
   'main', 'portal_config.html'), 'utf8');
 const enrollHtml = fs.readFileSync(path.join(__dirname, '..', '..', 'firmware',
   'main', 'portal_enroll.html'), 'utf8');
+// Regression: /done and /config/status overflowed the default 4 KiB stack.
+const stackMatch = source.match(/cfg\.stack_size\s*=\s*(\d+)/);
+assert(stackMatch && Number(stackMatch[1]) >= 8192,
+  'maintenance httpd needs >= 8 KiB stack for device_config_load handlers');
 assert(html.startsWith('<!DOCTYPE html>'));
 assert(enrollHtml.startsWith('<!DOCTYPE html>'));
 assert(enrollHtml.includes('/enroll'));
