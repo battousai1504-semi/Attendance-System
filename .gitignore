@@ -32,3 +32,6 @@ firmware/sdkconfig.old
 .idea/
 .DS_Store
 Thumbs.db
+
+# graphify knowledge graph (local cache, rebuilt on demand)
+graphify-out/

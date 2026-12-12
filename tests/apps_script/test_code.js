@@ -9,6 +9,9 @@ let lockAvailable = true;
 let mailFailure = false;
 const sentMail = [];
 const scriptProperties = {};
+// Timetable sessions depend on the wall clock; legacy scenarios below run
+// with them off and the timetable block enables them with fixed dates.
+scriptProperties.AUTO_SESSIONS = 'false';
 const cached = new Map();
 
 class FakeSheet {
@@ -489,7 +492,14 @@ sheets.Students.appendRow([3, 'Other Class', '11A1', true, new Date(), new Date(
 const dashboardKey = context.loginDashboard('Giáo viên mẫu', 'test-only-password').token;
 assert.deepStrictEqual(Array.from(context.getDashboardData(dashboardKey, {}).classes),
   ['10A1', '11A1']);
-assert.ok(context.getDashboardData(dashboardKey, {}).unassigned_today >= 1);
+// An event without a stored session is matched to the class session whose
+// window contains it; only events outside every session stay unassigned.
+const unassignedBefore = context.getDashboardData(dashboardKey, {}).unassigned_today;
+sheets.Attendance.appendRow([new Date(), 'orphan-event-1', 'robot-01', 9,
+  'Orphan', '99Z', '2026-09-15 08:30:00', 700, 'FACE', '', '', 2]);
+assert.strictEqual(context.getDashboardData(dashboardKey, {}).unassigned_today,
+  unassignedBefore + 1);
+sheets.Attendance.rows.pop();
 sheets.Classes.appendRow(['10A1', 'Lớp 10A1', true, new Date(), new Date()]);
 sheets.Classes.appendRow(['11A1', 'Lớp 11A1', false, new Date(), new Date()]);
 assert.deepStrictEqual(Array.from(context.getDashboardData(dashboardKey, {}).classes),
@@ -758,4 +768,79 @@ assert.strictEqual(context.loginDashboard('Giáo viên mẫu',
 assert.strictEqual(context.logoutDashboard(dashboardKey).ok, true);
 assert.throws(() => context.getDashboardData(dashboardKey, {}),
               /dashboard_unauthorized/);
+
+// ---- School timetable: sessions open/close themselves (Mon–Fri) ----
+scriptProperties.AUTO_SESSIONS = 'true';
+scriptProperties.REPORT_EMAIL = 'gv@example.com';
+sheets.Students.appendRow([2, 'Hoc Sinh Hai', 'TKB1', true, new Date(), new Date()]);
+sheets.Students.appendRow([1, 'Hoc Sinh Mot', 'TKB1', true, new Date(), new Date()]);
+const vn = (text) => new Date(text + '+07:00');
+const dashboardKeyForTimetable = () =>
+  context.loginDashboard('Giáo viên mẫu', 'replacement-test-password').token;
+const ensureAt = (text) => Array.from(
+  context.ensureScheduledSessionsInSpreadsheet(spreadsheet, vn(text)));
+const sessionRow = (id) => sheets.Sessions.rows.find((row) => row[0] === id);
+const morningId = 'AUTO-TKB1-20270301-SANG';  // 2027-03-01 is a Monday
+
+assert.ok(!ensureAt('2027-03-01T05:59:00').includes(morningId), 'not before 06:00');
+assert.ok(ensureAt('2027-03-01T06:10:00').includes(morningId));
+assert.ok(!ensureAt('2027-03-01T06:15:00').includes(morningId), 'created once');
+const morning = sessionRow(morningId);
+assert.strictEqual(morning[3], 'Sáng');
+assert.strictEqual(morning[4].toISOString(), vn('2027-03-01T06:00:00').toISOString());
+assert.strictEqual(morning[5].toISOString(), vn('2027-03-01T07:30:00').toISOString());
+assert.strictEqual(morning[6].toISOString(), vn('2027-03-01T10:30:00').toISOString());
+assert.strictEqual(morning[7], 'ACTIVE');
+assert.strictEqual(morning[8], '', 'timetable sessions accept any robot');
+assert.strictEqual(morning[10], 'gv@example.com');
+assert.strictEqual(sheets.AuditLog.rows.at(-1)[7], 'Created from school timetable');
+
+// Events stored before the session existed (session_id '') still count;
+// arriving after 07:30 is late. Students are listed in STT order.
+sheets.Attendance.appendRow([new Date(), 'tkb-early', 'robot-01', 1, 'Hoc Sinh Mot',
+  'TKB1', '2027-03-01 06:05:00', 800, 'FACE', '', '', 2]);
+sheets.Attendance.appendRow([new Date(), 'tkb-late', 'robot-01', 2, 'Hoc Sinh Hai',
+  'TKB1', '2027-03-01 07:45:00', 800, 'FACE', '', '', 2]);
+sheets.Attendance.appendRow([new Date(), 'tkb-after', 'robot-01', 2, 'Hoc Sinh Hai',
+  'TKB1', '2027-03-01 11:00:00', 800, 'FACE', '', '', 2]);
+const morningData = context.buildDashboardData(spreadsheet, {session_id: morningId});
+assert.deepStrictEqual(morningData.students.map((row) => [row.student_id, row.status]),
+  [['1', 'PRESENT'], ['2', 'LATE']]);
+assert.strictEqual(morningData.students[1].event_id, 'tkb-late');
+
+assert.deepStrictEqual(ensureAt('2027-03-06T08:00:00'), [], 'no sessions on Saturday');
+assert.deepStrictEqual(ensureAt('2027-03-07T08:00:00'), [], 'no sessions on Sunday');
+assert.deepStrictEqual(ensureAt('2027-03-01T11:00:00')
+  .filter((id) => id.includes('TKB1')), [], 'nothing between periods');
+assert.ok(ensureAt('2027-03-01T12:40:00').includes('AUTO-TKB1-20270301-CHIEU'));
+const afternoon = sessionRow('AUTO-TKB1-20270301-CHIEU');
+assert.strictEqual(afternoon[5].toISOString(), vn('2027-03-01T14:00:00').toISOString());
+assert.strictEqual(afternoon[6].toISOString(), vn('2027-03-01T16:20:00').toISOString());
+// The 11:00 event is outside both windows.
+assert.strictEqual(context.buildDashboardData(spreadsheet,
+  {session_id: 'AUTO-TKB1-20270301-CHIEU'}).summary.absent, 2);
+
+// A teacher cannot create a second session over a timetable session.
+assert.throws(() => context.createClassSession(dashboardKeyForTimetable(), {
+  session_id: 'TKB1-MANUAL', class_id: 'TKB1', period: 'Chiều',
+  device_id: 'robot-09', report_email: 'gv@example.com',
+  starts_at: vn('2027-03-01T13:00:00').toISOString(),
+  late_after: vn('2027-03-01T14:00:00').toISOString(),
+  ends_at: vn('2027-03-01T15:00:00').toISOString(),
+}), /session_overlap/);
+
+// Closing: a session with check-ins queues its email; an empty one (holiday)
+// is cancelled without an email.
+context.closeExpiredSessionsInSpreadsheet(spreadsheet, vn('2027-03-01T10:31:00'), 'SYSTEM');
+assert.strictEqual(sessionRow(morningId)[7], 'CLOSED');
+assert.strictEqual(sessionRow(morningId)[11], 'PENDING');
+context.closeExpiredSessionsInSpreadsheet(spreadsheet, vn('2027-03-01T16:21:00'), 'SYSTEM');
+assert.strictEqual(sessionRow('AUTO-TKB1-20270301-CHIEU')[7], 'CANCELLED');
+assert.strictEqual(sessionRow('AUTO-TKB1-20270301-CHIEU')[11], '');
+assert.match(sheets.AuditLog.rows.at(-1)[7], /ngày nghỉ/);
+// A cancelled timetable session is never recreated.
+assert.ok(!ensureAt('2027-03-01T15:00:00').includes('AUTO-TKB1-20270301-CHIEU'));
+
+scriptProperties.AUTO_SESSIONS = 'false';
+assert.deepStrictEqual(ensureAt('2027-03-02T08:00:00'), [], 'can be switched off');
 console.log('Apps Script API v2 tests: PASS');

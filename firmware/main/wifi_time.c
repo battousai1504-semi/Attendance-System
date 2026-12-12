@@ -94,6 +94,20 @@ static void start_sntp(void)
              NTP_SERVER_PRIMARY, NTP_SERVER_SECONDARY, NTP_SERVER_FALLBACK);
 }
 
+#ifdef CDP_TEST_DELAY_NTP_S
+/* Test-only build (-DCDP_TEST_DELAY_NTP_S=N): emulate a school router whose
+ * Internet comes up N seconds after Wi-Fi, to exercise attendance taken
+ * before the clock is valid. Never enabled in release builds. */
+static void delayed_sntp_task(void *arg)
+{
+    (void)arg;
+    ESP_LOGW(TAG, "TEST BUILD: delaying NTP by %d s", CDP_TEST_DELAY_NTP_S);
+    vTaskDelay(pdMS_TO_TICKS(CDP_TEST_DELAY_NTP_S * 1000));
+    start_sntp();
+    vTaskDelete(NULL);
+}
+#endif
+
 static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t event_id, void *event_data)
 {
     (void)arg;
@@ -122,7 +136,15 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
         }
     } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
         s_retry_count = 0;
+#ifdef CDP_TEST_DELAY_NTP_S
+        static bool s_delay_task_started;
+        if (!s_delay_task_started) {
+            s_delay_task_started = true;
+            xTaskCreate(delayed_sntp_task, "ntp_delay_test", 3072, NULL, 3, NULL);
+        }
+#else
         start_sntp();
+#endif
         ESP_LOGI(TAG, "Wi-Fi connected; waiting for NTP time");
     }
 }

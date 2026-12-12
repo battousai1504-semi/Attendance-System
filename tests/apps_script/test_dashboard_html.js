@@ -7,6 +7,16 @@ const dashboardPath = path.join(
   __dirname, '..', '..', 'google_apps_script', 'Dashboard.html',
 );
 const html = fs.readFileSync(dashboardPath, 'utf8');
+
+// The dashboard's timetable must match the backend that opens sessions.
+const codeGs = fs.readFileSync(path.join(path.dirname(dashboardPath), 'Code.gs'), 'utf8');
+for (const [period, opens, late, ends] of
+  [...codeGs.matchAll(/period: '([^']+)', opens: '([\d:]+)', late_after: '([\d:]+)', ends: '([\d:]+)'/g)]
+    .map((match) => match.slice(1))) {
+  assert.ok(html.includes(`'${period}':{opens:'${opens}',start:'${late}',end:'${ends}'}`),
+    `Dashboard shiftHours for ${period} must match Code.gs SCHOOL_PERIODS`);
+}
+assert.ok(/SCHOOL_PERIODS = \[[\s\S]*Sáng[\s\S]*Chiều/.test(codeGs));
 const scripts = Array.from(html.matchAll(/<script>([\s\S]*?)<\/script>/g));
 
 assert.strictEqual(scripts.length, 1);
@@ -33,8 +43,8 @@ assert.match(html, /\.quick-form \.email-field \{ grid-column:1\/-1/);
 assert.match(html, /id="device-readiness"/);
 assert.match(html, /buildQuickSessionInput/);
 assert.match(html, /Tùy chọn nâng cao: đổi giờ, mốc đi muộn hoặc mã buổi/);
-assert.match(html, /Buổi sáng · 07:00–10:30/);
-assert.match(html, /Buổi chiều · 14:00–16:30/);
+assert.match(html, /Buổi sáng · 07:30–10:30/);
+assert.match(html, /Buổi chiều · 14:00–16:20/);
 assert.doesNotMatch(html, /id="new-period"|id="duration-minutes"/);
 assert.match(html, /\.roster-table tr \{ display:grid/);
 assert.match(html, /Trạng thái thiết bị và thông tin kỹ thuật/);
@@ -152,7 +162,8 @@ assert.match(element('device-readiness').textContent, /robot-01: Online/);
 assert.strictEqual(element('class-suggestions').children[0].value, '12A1');
 assert.strictEqual(element('new-class').value, '');
 assert.strictEqual(element('new-shift').value, 'Sáng');
-assert.match(element('schedule-hint').textContent, /07:00–10:30/);
+assert.match(element('schedule-hint').textContent, /vào học 07:30, kết thúc 10:30/);
+assert.match(element('schedule-hint').textContent, /từ 06:00/);
 assert.strictEqual(element('start-session').disabled, true);
 element('new-class').value = '12A1';
 element('new-class').oninput();
@@ -249,9 +260,11 @@ assert.strictEqual(calls[0].values.period, 'Sáng');
 assert.strictEqual(calls[0].values.device_id, 'robot-01');
 assert.strictEqual(calls[0].values.report_email, 'teacher@example.com');
 assert.strictEqual(calls[0].values.actor, 'Teacher A');
+// Morning check-in opens 06:00 (VN), late after 07:30, ends 10:30.
 assert.strictEqual(Date.parse(calls[0].values.ends_at) -
-  Date.parse(calls[0].values.starts_at), 210 * 60000);
-assert.strictEqual(calls[0].values.starts_at, '2026-10-08T00:00:00.000Z');
+  Date.parse(calls[0].values.starts_at), 270 * 60000);
+assert.strictEqual(calls[0].values.starts_at, '2026-10-07T23:00:00.000Z');
+assert.strictEqual(calls[0].values.late_after, '2026-10-08T00:30:00.000Z');
 assert.strictEqual(calls[0].values.ends_at, '2026-10-08T03:30:00.000Z');
 vm.runInContext("state.mutating=false;state.actor='';", browser);
 calls.length = 0;
@@ -306,9 +319,11 @@ const afternoonInput = JSON.parse(vm.runInContext(
   "report_email:'teacher@example.com'}," +
   "new Date('2026-10-01T07:10:00Z'))) ", browser,
 ));
-assert.strictEqual(afternoonInput.starts_at, '2026-10-01T07:00:00.000Z');
-assert.strictEqual(afternoonInput.ends_at, '2026-10-01T09:30:00.000Z');
-assert.match(afternoonInput.session_id, /^20261001-12A1-Chieu-1400/);
+// Timetable default: check-in opens 12:30, late counts from 14:00, ends 16:20.
+assert.strictEqual(afternoonInput.starts_at, '2026-10-01T05:30:00.000Z');
+assert.strictEqual(afternoonInput.late_after, '2026-10-01T07:10:00.000Z');
+assert.strictEqual(afternoonInput.ends_at, '2026-10-01T09:20:00.000Z');
+assert.match(afternoonInput.session_id, /^20261001-12A1-Chieu-1230/);
 assert.strictEqual(vm.runInContext(
   "recommendedShift(new Date('2026-10-01T03:29:00Z'))", browser), 'Sáng');
 assert.strictEqual(vm.runInContext(

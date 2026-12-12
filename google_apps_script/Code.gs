@@ -4,6 +4,16 @@ const LEGACY_API_VERSION = 'phase1-v2';
 const SCHEMA_VERSION = '2';
 const ATTENDANCE_STATUSES = ['PRESENT', 'LATE', 'ABSENT', 'EXCUSED'];
 const DEVICE_OFFLINE_AFTER_SECONDS = 180;
+/* School timetable. Check-in opens before lessons so early arrivals count;
+ * an arrival after late_after is LATE. Sessions are created and closed
+ * automatically on school days, so teachers never have to start one. */
+const SCHOOL_TIME_ZONE = 'Asia/Ho_Chi_Minh';
+const SCHOOL_DAYS = [1, 2, 3, 4, 5]; // ISO weekday: Monday = 1 … Friday = 5
+const SCHOOL_PERIODS = [
+  {code: 'SANG', period: 'Sáng', opens: '06:00', late_after: '07:30', ends: '10:30'},
+  {code: 'CHIEU', period: 'Chiều', opens: '12:30', late_after: '14:00', ends: '16:20'},
+];
+const AUTO_SESSION_PREFIX = 'AUTO-';
 const REPORT_BATCH_SIZE = 1;
 const HEADERS = [
   'Received At',
@@ -867,16 +877,138 @@ function serializeDevices(spreadsheet, now) {
   }).sort((left, right) => left.device_id.localeCompare(right.device_id));
 }
 
+/** An event without a stored session belongs to the class session whose
+ * window contains it. Resolving at read time means a session created after
+ * students arrived (or a late timetable trigger) never loses attendance. */
+function attendanceBelongsToSession(row, session) {
+  const stored = canonicalSessionId(row[9]);
+  if (stored) return stored === session.session_id;
+  if (!['ACTIVE', 'CLOSED'].includes(String(session.status).toUpperCase())) return false;
+  if (String(row[5] || '').replace(/^'/, '') !== session.class_id) return false;
+  if (session.device_id && String(row[2]) !== session.device_id) return false;
+  const eventTime = attendanceCellDate(row[6]);
+  const start = Date.parse(session.starts_at);
+  const end = Date.parse(session.ends_at);
+  return Boolean(eventTime) && !isNaN(eventTime.getTime()) &&
+    eventTime.getTime() >= start && eventTime.getTime() <= end;
+}
+
+/** Timetable sessions have the AUTO- prefix and no device; teacher-created
+ * sessions always name a device. */
+function isTimetableSession(row) {
+  return canonicalSessionId(row[0]).startsWith(AUTO_SESSION_PREFIX) && !String(row[8] || '');
+}
+
+function autoSessionsEnabled() {
+  const value = PropertiesService.getScriptProperties().getProperty('AUTO_SESSIONS');
+  return String(value || 'true').trim().toLowerCase() !== 'false';
+}
+
+function schoolDateTime(day, hhmm) {
+  return new Date(day + 'T' + hhmm + ':00+07:00');
+}
+
+function autoSessionId(classId, day, code) {
+  const slug = String(classId).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9._:-]+/g, '_');
+  return AUTO_SESSION_PREFIX + slug + '-' + day.replace(/-/g, '') + '-' + code;
+}
+
+/** Installer-configured REPORT_EMAIL, else the class's most recent recipient. */
+function defaultReportEmail(sessionRows, classId) {
+  const configured = PropertiesService.getScriptProperties().getProperty('REPORT_EMAIL');
+  if (validReportEmail(configured)) return String(configured).trim();
+  for (let index = sessionRows.length - 1; index >= 0; index--) {
+    const row = sessionRows[index];
+    if (String(row[1]) === classId && validReportEmail(row[10])) {
+      return String(row[10]).trim();
+    }
+  }
+  return '';
+}
+
+function sessionOverlaps(row, classId, start, end) {
+  if (String(row[1]) !== classId) return false;
+  if (!['ACTIVE', 'CLOSED'].includes(String(row[7] || '').toUpperCase())) return false;
+  const rowStart = asDate(row[4]);
+  const rowEnd = asDate(row[6]);
+  return Boolean(rowStart && rowEnd) && rowStart < end && rowEnd > start;
+}
+
+/** Opens today's timetable session for every class while its window is open. */
+function ensureScheduledSessionsInSpreadsheet(spreadsheet, now) {
+  if (!autoSessionsEnabled()) return [];
+  const day = Utilities.formatDate(now, SCHOOL_TIME_ZONE, 'yyyy-MM-dd');
+  const weekday = new Date(day + 'T12:00:00+07:00').getUTCDay() || 7;
+  if (!SCHOOL_DAYS.includes(weekday)) return [];
+  const classes = availableRosterClasses(spreadsheet);
+  if (classes.length === 0) return [];
+  const sheet = spreadsheet.getSheetByName('Sessions');
+  const auditSheet = spreadsheet.getSheetByName('AuditLog');
+  const rows = allDataRows(sheet, V2_SCHEMAS.Sessions.length);
+  const existingIds = new Set(rows.map((row) => canonicalSessionId(row[0])));
+  const created = [];
+  SCHOOL_PERIODS.forEach((period) => {
+    const opens = schoolDateTime(day, period.opens);
+    const lateAfter = schoolDateTime(day, period.late_after);
+    const ends = schoolDateTime(day, period.ends);
+    if (now < opens || now >= ends) return;
+    classes.forEach((classId) => {
+      const sessionId = autoSessionId(classId, day, period.code);
+      // A cancelled timetable session (e.g. a holiday) is never recreated, and
+      // a teacher's own session for the same window takes precedence.
+      if (existingIds.has(sessionId) ||
+          rows.some((row) => sessionOverlaps(row, classId, opens, ends))) return;
+      const row = [
+        sessionId, classId, day, period.period, opens, lateAfter, ends,
+        'ACTIVE', '', now, defaultReportEmail(rows, classId), '', '', '', 0, '',
+      ];
+      appendSessionRow(sheet, row);
+      rows.push(row);
+      existingIds.add(sessionId);
+      appendAuditRow(auditSheet, [
+        now, 'SYSTEM', 'SESSION_CREATE', 'SESSION', safeSheetText(sessionId), '{}',
+        JSON.stringify({class_id: classId, period: period.period,
+          starts_at: opens.toISOString(), late_after: lateAfter.toISOString(),
+          ends_at: ends.toISOString()}),
+        'Created from school timetable',
+      ]);
+      created.push(sessionId);
+    });
+  });
+  return created;
+}
+
 function closeExpiredSessionsInSpreadsheet(spreadsheet, now, actor) {
   const sheet = spreadsheet.getSheetByName('Sessions');
   const rows = allDataRows(sheet, V2_SCHEMAS.Sessions.length);
   const auditSheet = spreadsheet.getSheetByName('AuditLog');
   const closed = [];
+  let attendanceRows = null;
   rows.forEach((row, index) => {
     if (String(row[7] || '').toUpperCase() !== 'ACTIVE') return;
     const endsAt = asDate(row[6]);
     if (!endsAt || endsAt.getTime() > now.getTime()) return;
     const sessionId = canonicalSessionId(row[0]);
+    if (isTimetableSession(row)) {
+      if (!attendanceRows) {
+        attendanceRows = allDataRows(spreadsheet.getSheetByName(SHEET_NAME),
+          V2_SCHEMAS.Attendance.length);
+      }
+      const session = serializeSession(row);
+      if (!attendanceRows.some((event) => attendanceBelongsToSession(event, session))) {
+        // Nobody checked in: a holiday or day off. Do not email a report
+        // that marks the whole class absent.
+        sheet.getRange(index + 2, 8).setValue('CANCELLED');
+        appendAuditRow(auditSheet, [
+          now, safeSheetText(actor || 'SYSTEM'), 'SESSION_STATUS_CHANGE', 'SESSION',
+          safeSheetText(sessionId), JSON.stringify({status: 'ACTIVE'}),
+          JSON.stringify({status: 'CANCELLED'}),
+          'Không có lượt điểm danh nào (ngày nghỉ?)',
+        ]);
+        return;
+      }
+    }
     sheet.getRange(index + 2, 8).setValue('CLOSED');
     if (validReportEmail(row[10]) && !row[11]) {
       sheet.getRange(index + 2, 12).setValue('PENDING');
@@ -891,18 +1023,20 @@ function closeExpiredSessionsInSpreadsheet(spreadsheet, now, actor) {
   return closed;
 }
 
-/** Time-driven trigger target. It is also safe to run manually. */
+/** Time-driven trigger target (every 5 minutes): closes ended sessions and
+ * opens today's timetable sessions. It is also safe to run manually. */
 function closeExpiredSessions() {
   requireV2Schema();
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) throw new Error('busy');
   try {
     const spreadsheet = getConfiguredSpreadsheet();
-    const closed = closeExpiredSessionsInSpreadsheet(
-      spreadsheet, new Date(), 'SYSTEM',
-    );
+    const now = new Date();
+    const closed = closeExpiredSessionsInSpreadsheet(spreadsheet, now, 'SYSTEM');
+    const opened = ensureScheduledSessionsInSpreadsheet(spreadsheet, now);
     SpreadsheetApp.flush();
-    return {ok: true, closed_count: closed.length, session_ids: closed};
+    return {ok: true, closed_count: closed.length, session_ids: closed,
+      opened_session_ids: opened};
   } finally {
     lock.releaseLock();
   }
@@ -1007,7 +1141,8 @@ function buildDashboardData(spreadsheet, filters) {
     if (canonicalSessionId(row[9])) return false;
     const receivedAt = asDate(row[0]);
     return receivedAt && !isNaN(receivedAt.getTime()) &&
-      Utilities.formatDate(receivedAt, 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd') === today;
+      Utilities.formatDate(receivedAt, 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd') === today &&
+      !sessions.some((session) => attendanceBelongsToSession(row, session));
   }).length;
   const requestedSessionId = String((filters && filters.session_id) || '');
   let selected = requestedSessionId ?
@@ -1034,7 +1169,7 @@ function buildDashboardData(spreadsheet, filters) {
   });
   const attendanceByStudent = {};
   attendanceRows.forEach((row) => {
-    if (canonicalSessionId(row[9]) !== selected.session_id) return;
+    if (!attendanceBelongsToSession(row, selected)) return;
     const studentId = String(row[3]);
     const eventTime = attendanceCellDate(row[6]);
     const current = attendanceByStudent[studentId];
@@ -1069,7 +1204,11 @@ function buildDashboardData(spreadsheet, filters) {
       method: event ? event.method : '',
       override: override,
     };
-  }).sort((left, right) => left.name.localeCompare(right.name));
+  }).sort((left, right) => {
+    // Teachers read the class list in STT order.
+    const byId = Number(left.student_id) - Number(right.student_id);
+    return byId || left.name.localeCompare(right.name);
+  });
 
   const summary = {total: resultRows.length, present: 0, late: 0, absent: 0, excused: 0};
   resultRows.forEach((student) => {
@@ -1094,10 +1233,10 @@ function getDashboardData(accessKey, filters) {
   if (!lock.tryLock(10000)) throw new Error('busy');
   try {
     const spreadsheet = getConfiguredSpreadsheet();
-    const closed = closeExpiredSessionsInSpreadsheet(
-      spreadsheet, new Date(), 'SYSTEM',
-    );
-    if (closed.length > 0) SpreadsheetApp.flush();
+    const now = new Date();
+    const closed = closeExpiredSessionsInSpreadsheet(spreadsheet, now, 'SYSTEM');
+    const opened = ensureScheduledSessionsInSpreadsheet(spreadsheet, now);
+    if (closed.length > 0 || opened.length > 0) SpreadsheetApp.flush();
     return buildDashboardData(spreadsheet, filters || {});
   } finally {
     lock.releaseLock();
@@ -1170,6 +1309,10 @@ function createClassSession(accessKey, input) {
     const sessionsSheet = spreadsheet.getSheetByName('Sessions');
     closeExpiredSessionsInSpreadsheet(spreadsheet, new Date(), 'SYSTEM');
     if (findSessionRow(sessionsSheet, sessionId)) throw new Error('session_exists');
+    if (allDataRows(sessionsSheet, V2_SCHEMAS.Sessions.length)
+      .some((row) => sessionOverlaps(row, classId, startsAt, endsAt))) {
+      throw new Error('session_overlap');
+    }
     const activeConflict = allDataRows(sessionsSheet, V2_SCHEMAS.Sessions.length)
       .some((row) => String(row[7]).toUpperCase() === 'ACTIVE' &&
         String(row[8]) === deviceId);

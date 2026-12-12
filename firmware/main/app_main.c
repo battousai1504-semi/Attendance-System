@@ -209,6 +209,78 @@ static esp_err_t init_spiffs(void)
     return err;
 }
 
+/* ─── Lưu một lượt điểm danh đã có giờ ─────────────────────── */
+/* Persist to the upload outbox first, then the local history; the event is
+ * accepted only when a durable copy exists. */
+static esp_err_t persist_attendance(attendance_entry_t *entry,
+                                    const student_info_t *student,
+                                    int confidence_milli)
+{
+    bool upload_staged = false;
+    if (s_upload_enabled) {
+        upload_record_t rec = {0};
+        rec.student_id       = student->student_id;
+        rec.confidence_milli = confidence_milli;
+        snprintf(rec.event_id, sizeof(rec.event_id), "%s", entry->event_id);
+        snprintf(rec.device_id, sizeof(rec.device_id), "%s",
+                 s_device_config.device_id);
+        snprintf(rec.name, sizeof(rec.name), "%s", student->name);
+        snprintf(rec.class_name, sizeof(rec.class_name), "%s", student->class_name);
+        snprintf(rec.timestamp, sizeof(rec.timestamp), "%s", entry->timestamp);
+        const esp_err_t upload_err = http_upload_stage(&rec);
+        if (upload_err != ESP_OK) {
+            ESP_LOGE(TAG, "Attendance rejected: cannot persist upload outbox: %s",
+                     esp_err_to_name(upload_err));
+            return upload_err;
+        }
+        upload_staged = true;
+    }
+    const esp_err_t commit_err = attendance_commit(entry, upload_staged);
+    if (commit_err != ESP_OK) {
+        ESP_LOGE(TAG, "Attendance rejected: local persistence failed: %s",
+                 esp_err_to_name(commit_err));
+        return commit_err;
+    }
+    if (upload_staged) http_upload_notify();
+    return ESP_OK;
+}
+
+/* ─── Lượt điểm danh trước khi có giờ chuẩn ────────────────── */
+/* After a power cut the robot is usually up before the school router. Faces
+ * seen then are greeted immediately and held here with their time since
+ * boot; they are dated and saved as soon as Wi-Fi/NTP sets the clock. */
+#define PENDING_TIME_MAX 64
+
+typedef struct {
+    attendance_entry_t entry;
+    student_info_t student;
+    int confidence_milli;
+} pending_attendance_t;
+
+static pending_attendance_t s_pending_time[PENDING_TIME_MAX];
+static int s_pending_time_count;
+
+static void flush_pending_time_attendance(void)
+{
+    if (s_pending_time_count == 0 || !manual_clock_is_valid()) return;
+    int kept = 0;
+    for (int index = 0; index < s_pending_time_count; index++) {
+        pending_attendance_t *item = &s_pending_time[index];
+        /* A dated entry whose save failed keeps its timestamp and event ID,
+         * so a retry never creates a second event for the same sighting. */
+        const bool dated = !item->entry.time_pending ||
+                           attendance_assign_time(&item->entry) == ESP_OK;
+        if (!dated || persist_attendance(&item->entry, &item->student,
+                                         item->confidence_milli) != ESP_OK) {
+            s_pending_time[kept++] = *item;
+            continue;
+        }
+        ESP_LOGI(TAG, "✅ Đã ghi giờ cho lượt điểm danh trước khi có mạng: STT %u %s lúc %s",
+                 item->student.student_id, item->student.name, item->entry.timestamp);
+    }
+    s_pending_time_count = kept;
+}
+
 /* ─── Xử lý kết quả nhận diện thành công ────────────────────── */
 static void on_recognized(const face_engine_result_t *result)
 {
@@ -219,8 +291,6 @@ static void on_recognized(const face_engine_result_t *result)
         led_blink(4, 200);
         return;
     }
-    const char *name = student.name;
-    const char *class_name = student.class_name;
     /* The class-list STT, not the internal face index, identifies the
      * student on the Sheet, in the cooldown table and on the SD card. */
     const uint16_t student_id = student.student_id;
@@ -229,53 +299,44 @@ static void on_recognized(const face_engine_result_t *result)
     attendance_entry_t entry = {0};
     attendance_result_t att = attendance_prepare(student_id, "FACE", &entry);
 
-    if (att == ATTENDANCE_RECORDED) {
-        bool upload_staged = false;
-        if (s_upload_enabled) {
-            upload_record_t rec = {0};
-            rec.student_id       = student_id;
-            rec.confidence_milli = result->similarity_milli;
-            snprintf(rec.event_id, sizeof(rec.event_id), "%s", entry.event_id);
-            snprintf(rec.device_id, sizeof(rec.device_id), "%s",
-                     s_device_config.device_id);
-            snprintf(rec.name, sizeof(rec.name), "%s", name);
-            snprintf(rec.class_name, sizeof(rec.class_name), "%s", class_name);
-            snprintf(rec.timestamp, sizeof(rec.timestamp), "%s", entry.timestamp);
-            esp_err_t upload_err = http_upload_stage(&rec);
-            if (upload_err != ESP_OK) {
-                ESP_LOGE(TAG, "Attendance rejected: cannot persist upload outbox: %s",
-                         esp_err_to_name(upload_err));
-                led_blink(4, 200);
-                return;
-            }
-            upload_staged = true;
-        }
+    if (att == ATTENDANCE_PENDING_TIME && s_pending_time_count >= PENDING_TIME_MAX) {
+        att = ATTENDANCE_TIME_UNAVAILABLE;
+    }
 
-        esp_err_t commit_err = attendance_commit(&entry, upload_staged);
-        if (commit_err != ESP_OK) {
-            ESP_LOGE(TAG, "Attendance rejected: local persistence failed: %s",
-                     esp_err_to_name(commit_err));
+    if (att == ATTENDANCE_RECORDED) {
+        if (persist_attendance(&entry, &student, result->similarity_milli) != ESP_OK) {
             led_blink(4, 200);
             return;
         }
-        if (upload_staged) http_upload_notify();
         /* The SD card maps this stable face/student ID to one complete spoken
          * sentence: “Xin chào <tên>, bạn đã điểm danh thành công”. */
         audio_feedback_notify_attendance(student_id);
 
         led_blink(2, 150);   /* 2 nháy nhanh = thành công */
         ESP_LOGI(TAG, "✅ ĐIỂM DANH: STT %u %s (%s) face=%d conf=%d‰",
-                 student_id, name, class_name, result->id,
+                 student_id, student.name, student.class_name, result->id,
+                 result->similarity_milli);
+
+    } else if (att == ATTENDANCE_PENDING_TIME) {
+        pending_attendance_t *item = &s_pending_time[s_pending_time_count++];
+        item->entry = entry;
+        item->student = student;
+        item->confidence_milli = result->similarity_milli;
+        attendance_note_pending(&entry);
+        audio_feedback_notify_attendance(student_id);
+        led_blink(2, 150);
+        ESP_LOGI(TAG, "✅ ĐIỂM DANH (chờ giờ mạng, %d lượt đang giữ): STT %u %s conf=%d‰",
+                 s_pending_time_count, student_id, student.name,
                  result->similarity_milli);
 
     } else if (att == ATTENDANCE_DUPLICATE) {
         audio_feedback_notify(AUDIO_EVENT_ATTENDANCE_DUPLICATE);
         led_blink(1, 100);   /* 1 nháy = duplicate */
-        ESP_LOGI(TAG, "⏭ Duplicate: %s (cooldown)", name);
+        ESP_LOGI(TAG, "⏭ Duplicate: %s (cooldown)", student.name);
     } else if (att == ATTENDANCE_TIME_UNAVAILABLE) {
         audio_feedback_notify(AUDIO_EVENT_TIME_UNAVAILABLE);
         led_blink(3, 200);   /* 3 nháy chậm = chờ NTP */
-        ESP_LOGW(TAG, "⏳ Chờ đồng bộ giờ NTP...");
+        ESP_LOGW(TAG, "⏳ Hàng chờ giờ đã đầy; chờ đồng bộ giờ NTP...");
     }
 }
 
@@ -293,6 +354,7 @@ static void recognize_loop(void)
             continue;
         }
         led_set(true);
+        flush_pending_time_attendance();
         face_engine_result_t result = face_engine_recognize();
 
         if (result.state != FACE_ENGINE_ERROR) {

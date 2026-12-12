@@ -43,6 +43,11 @@ Git (ví dụ trong `audio-source/`, đã được `.gitignore`).
 4. **Kiểm tra cuối** trên trang `/config`: Wi-Fi/cloud đã kiểm tra thành công,
    bật âm thanh, phát thử vài lời chào có tên (đầu/giữa/cuối danh sách).
    Script Property `OTA_ENABLED=false` trừ khi đã có bản OTA được duyệt.
+   Đặt Script Property `REPORT_EMAIL` = email nhận báo cáo cuối buổi của giáo
+   viên. Buổi học tự mở/đóng theo thời khóa biểu thứ 2–6 (`SCHOOL_PERIODS` trong
+   `Code.gs`): sáng nhận điểm danh từ 06:00, sau 07:30 là muộn, kết thúc 10:30;
+   chiều từ 12:30, sau 14:00 là muộn, kết thúc 16:20. Trigger
+   `closeExpiredSessions` (5 phút) phải đang chạy (`installPhase2Automation`).
 
 5. **Gửi cho khách**: robot + DFPlayer + loa + thẻ SD đã lắp, mật khẩu Wi-Fi
    `RobotSetup` (trong `firmware/main/setup_ap_password.h` của bản build), link
@@ -65,8 +70,12 @@ Git (ví dụ trong `audio-source/`, đã được `.gitignore`).
    - Chụp nhầm người: bấm **↩ Hoàn tác em vừa chụp** rồi chụp lại.
 5. Bấm **✅ Kết thúc buổi đăng ký**. Robot nói câu sẵn sàng và bắt đầu điểm danh.
 
-**Hằng ngày**: giáo viên mở dashboard, bấm **Bắt đầu buổi học mới**, học sinh
-nhìn camera. Robot nói “Xin chào [tên]…”. Đèn IO2 sáng liên tục là đang chạy.
+**Hằng ngày giáo viên không cần làm gì**: buổi sáng và buổi chiều tự mở, tự
+đóng theo thời khóa biểu (thứ 2–6). Học sinh nhìn camera, robot nói “Xin chào
+[tên]…”. Đến sau 07:30 (sáng) hoặc 14:00 (chiều) được tính đi muộn. Mất điện
+hay mất mạng buổi sáng robot vẫn điểm danh và tự gửi khi có mạng lại. Cuối buổi
+báo cáo được gửi qua email. Muốn xem ai vắng thì mở dashboard. Ngày nghỉ không
+có ai điểm danh: buổi tự hủy, không gửi email.
 
 **Đăng ký bù / sửa** (em vắng hôm đăng ký, em mới chuyển đến danh sách đã có
 STT): khi robot đang chạy, giữ nút **BOOT 2,5 giây** rồi thả, làm lại bước 2

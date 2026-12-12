@@ -11,6 +11,10 @@ typedef enum {
     ATTENDANCE_RECORDED,
     ATTENDANCE_DUPLICATE,
     ATTENDANCE_TIME_UNAVAILABLE,
+    /* Accepted before Wi-Fi/NTP set the clock. The caller holds the entry and
+     * calls attendance_assign_time() once the clock is valid, then stages
+     * and commits it like a normal event. Lost only if power fails first. */
+    ATTENDANCE_PENDING_TIME,
     ATTENDANCE_ERROR,
 } attendance_result_t;
 
@@ -24,6 +28,8 @@ typedef struct {
     char method[ATTENDANCE_METHOD_MAX];
     uint16_t person_id;
     time_t epoch;
+    int64_t monotonic_s;   /* seconds since boot when the face was seen */
+    bool time_pending;     /* true until attendance_assign_time() */
 } attendance_entry_t;
 
 // The SPIFFS partition must already be mounted before calling this function.
@@ -35,6 +41,13 @@ esp_err_t attendance_init(void);
 // row existed but was never queued for cloud delivery.
 attendance_result_t attendance_prepare(uint16_t person_id, const char *method,
                                        attendance_entry_t *entry_out);
+
+// Starts the cooldown for an ATTENDANCE_PENDING_TIME entry the caller kept.
+void attendance_note_pending(const attendance_entry_t *entry);
+
+// Converts a pending entry to wall-clock time (now minus the time elapsed
+// since it was seen) and assigns its timestamp and event ID.
+esp_err_t attendance_assign_time(attendance_entry_t *entry);
 
 // Appends a prepared event to local history and activates its cooldown.
 // When durable_copy_exists is true, a failure to append the diagnostic CSV is

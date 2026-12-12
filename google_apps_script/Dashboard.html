@@ -159,7 +159,7 @@
         <p class="meta">Nhập lớp, chọn buổi học và email nhận CSV. Giờ và mã buổi được điền tự động.</p>
         <form id="session-form" class="quick-form">
           <div><label for="new-class">Lớp</label><input id="new-class" name="class_id" type="text" list="class-suggestions" maxlength="32" required placeholder="Ví dụ: 3A hoặc 12A1" autocomplete="off"><datalist id="class-suggestions"></datalist><small>Có thể gõ trực tiếp hoặc chọn lớp đã có học sinh.</small></div>
-          <div><label for="new-shift">Buổi học</label><select id="new-shift" name="period" required><option value="Sáng">Buổi sáng · 07:00–10:30</option><option value="Chiều">Buổi chiều · 14:00–16:30</option></select></div>
+          <div><label for="new-shift">Buổi học</label><select id="new-shift" name="period" required><option value="Sáng">Buổi sáng · 07:30–10:30</option><option value="Chiều">Buổi chiều · 14:00–16:20</option></select></div>
           <div id="device-choice" class="device-choice" hidden><label for="new-device">Máy điểm danh</label><select id="new-device" name="device_id"></select></div>
           <div class="email-field"><label for="new-email">Email nhận CSV cuối buổi</label><input id="new-email" name="report_email" type="email" maxlength="254" autocomplete="email" required placeholder="giaovien@example.com"><small>Kiểm tra kỹ email: báo cáo của lớp sẽ được gửi tới địa chỉ này.</small></div>
           <p id="schedule-hint" class="schedule-hint" role="status"></p>
@@ -167,9 +167,9 @@
           <details id="session-advanced" class="advanced-fields">
             <summary>Tùy chọn nâng cao: đổi giờ, mốc đi muộn hoặc mã buổi</summary>
             <div class="form-grid">
-              <div><label for="new-start">Bắt đầu lúc</label><input id="new-start" name="starts_at" type="datetime-local"><small>Để trống = 07:00 hoặc 14:00</small></div>
-              <div><label for="new-late">Đi muộn sau</label><input id="new-late" name="late_minutes" type="number" min="0" max="240" value="10"><small>Phút tính từ giờ bắt đầu</small></div>
-              <div><label for="new-end">Kết thúc lúc</label><input id="new-end" name="ends_at" type="datetime-local"><small>Để trống = 10:30 hoặc 16:30</small></div>
+              <div><label for="new-start">Bắt đầu lúc</label><input id="new-start" name="starts_at" type="datetime-local"><small>Để trống = mở điểm danh 06:00 hoặc 12:30</small></div>
+              <div><label for="new-late">Đi muộn sau</label><input id="new-late" name="late_minutes" type="number" min="0" max="240" value="0"><small>Phút tính từ giờ vào học</small></div>
+              <div><label for="new-end">Kết thúc lúc</label><input id="new-end" name="ends_at" type="datetime-local"><small>Để trống = 10:30 hoặc 16:20</small></div>
               <div><label for="new-session-id">Mã buổi (tùy chọn)</label><input id="new-session-id" name="session_id" maxlength="64" placeholder="Tự tạo nếu bỏ trống"></div>
             </div>
           </details>
@@ -239,9 +239,11 @@
     const sessionLabels = {ACTIVE:'Đang điểm danh',CLOSED:'Đã kết thúc',CANCELLED:'Đã hủy'};
     const deviceLabels = {ONLINE:'Online',OFFLINE:'Offline',DISABLED:'Đã tắt'};
     const schoolTimeZone = 'Asia/Ho_Chi_Minh';
+    // Must match SCHOOL_PERIODS in Code.gs. Check-in opens early; arriving
+    // after the lesson start is late.
     const shiftHours = {
-      'Sáng':{start:'07:00',end:'10:30'},
-      'Chiều':{start:'14:00',end:'16:30'},
+      'Sáng':{opens:'06:00',start:'07:30',end:'10:30'},
+      'Chiều':{opens:'12:30',start:'14:00',end:'16:20'},
     };
     let state = {key:'', actor:'', data:null, cache:Object.create(null), loadToken:0,
       pending:false, stale:false, mutating:false, correction:null,
@@ -265,7 +267,8 @@
       const hours = shiftHours[period];
       if (!hours) throw new Error('Hãy chọn Buổi sáng hoặc Buổi chiều.');
       const day = vietnamDateParts(date).date;
-      return {start:new Date(`${day}T${hours.start}:00+07:00`),
+      return {opens:new Date(`${day}T${hours.opens}:00+07:00`),
+        start:new Date(`${day}T${hours.start}:00+07:00`),
         end:new Date(`${day}T${hours.end}:00+07:00`)};
     }
     function parseVietnamDateTime(value) {
@@ -303,8 +306,8 @@
       const ended = schedule.end <= now;
       byId('schedule-hint').textContent = ended ?
         `Buổi ${period.toLowerCase()} hôm nay đã qua giờ kết thúc. Hãy chọn buổi khác hoặc dùng Tùy chọn nâng cao.` :
-        `Buổi ${period.toLowerCase()}: ${hours.start}–${hours.end}; đi muộn sau 10 phút. ` +
-          (now > schedule.start ? 'Lượt quét trước khi mở buổi có thể chưa được gắn vào buổi. ' : '') +
+        `Buổi ${period.toLowerCase()}: vào học ${hours.start}, kết thúc ${hours.end}; ` +
+          `đến sau ${hours.start} là đi muộn. Robot nhận điểm danh từ ${hours.opens}. ` +
           'Buổi sẽ tự kết thúc theo giờ đã đặt.';
     }
 
@@ -320,6 +323,7 @@
         student_not_in_session_class:'Học sinh không thuộc lớp của buổi học này.',
         session_not_active:'Buổi học không còn ở trạng thái hoạt động.',
         device_has_active_session:'Máy điểm danh đang phục vụ buổi khác. Hãy kết thúc buổi đó trước.',
+        session_overlap:'Lớp này đã có buổi học trong khung giờ đó (buổi tự động theo thời khóa biểu). Hãy xem buổi đã có.',
         session_exists:'Buổi học này đã được tạo. Hãy làm mới và kiểm tra lịch sử.',
         invalid_session_time:'Giờ bắt đầu, đi muộn hoặc kết thúc chưa hợp lệ.',
         invalid_session_fields:'Mã buổi hoặc mã máy có ký tự không hợp lệ.',
@@ -493,7 +497,7 @@
       state.repeatCandidate = !active && recent && recentDevice &&
         recentDevice.status === 'ONLINE' && recent.report_email ?
         {class_id:recent.class_id, period:recent.period, device_id:recent.device_id,
-          report_email:recent.report_email, late_minutes:'10'} : null;
+          report_email:recent.report_email, late_minutes:'0'} : null;
       const repeat = byId('repeat-session');
       repeat.hidden = !state.repeatCandidate;
       if (state.repeatCandidate) {
@@ -587,7 +591,7 @@
       const deviceId = String(values.device_id || '').trim();
       const reportEmail = String(values.report_email || '').trim();
       const lateMinutes = Number(values.late_minutes == null ||
-        values.late_minutes === '' ? 10 : values.late_minutes);
+        values.late_minutes === '' ? 0 : values.late_minutes);
       if (!classId) throw new Error('Hãy nhập lớp.');
       if (!shiftHours[period]) throw new Error('Hãy chọn Buổi sáng hoặc Buổi chiều.');
       if (!deviceId) throw new Error('Chưa có máy điểm danh. Nhờ người quản trị kiểm tra.');
@@ -603,14 +607,18 @@
             device.device_id === deviceId && device.status === 'ONLINE')) {
         throw new Error('Máy điểm danh chưa trực tuyến. Hãy kiểm tra máy và làm mới.');
       }
+      // Without a custom start, check-in opens early and lateness counts from
+      // the timetable's lesson start; a custom start is also the lesson start.
       const startsAt = values.starts_at ? parseVietnamDateTime(values.starts_at) :
-        scheduleForShift(period, now).start;
+        scheduleForShift(period, now).opens;
       if (!Number.isFinite(startsAt.getTime())) {
         throw new Error('Giờ bắt đầu không hợp lệ.');
       }
       const endsAt = values.ends_at ? parseVietnamDateTime(values.ends_at) :
         scheduleForShift(period, startsAt).end;
-      const lateAfter = new Date(startsAt.getTime() + lateMinutes * 60000);
+      const lessonStart = values.starts_at ? startsAt :
+        scheduleForShift(period, startsAt).start;
+      const lateAfter = new Date(lessonStart.getTime() + lateMinutes * 60000);
       if (!Number.isInteger(lateMinutes) || lateMinutes < 0 || lateMinutes > 240 ||
           !Number.isFinite(startsAt.getTime()) || !Number.isFinite(endsAt.getTime()) ||
           lateAfter > endsAt || startsAt >= endsAt) {

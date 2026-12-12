@@ -39,6 +39,21 @@ bool manual_clock_is_valid(void)
     return s_clock_valid;
 }
 
+/* The board boots at s_boot_wall; monotonic time is seconds since then. */
+static const time_t s_boot_wall = 1760000000;
+
+int64_t manual_clock_monotonic_s(void)
+{
+    return (int64_t)(s_now - s_boot_wall);
+}
+
+void manual_clock_format_epoch(time_t epoch, char *buffer, size_t buffer_size)
+{
+    struct tm value;
+    localtime_r(&epoch, &value);
+    strftime(buffer, buffer_size, "%Y-%m-%d %H:%M:%S", &value);
+}
+
 static bool file_contains(const char *path, const char *needle)
 {
     FILE *file = fopen(path, "r");
@@ -57,9 +72,34 @@ int main(void)
 
     assert(attendance_init() == ESP_OK);
     attendance_entry_t event = {0};
-    assert(attendance_prepare(1, "FACE", &event) == ATTENDANCE_TIME_UNAVAILABLE);
 
+    /* Power cut: the robot is up before the router. A face seen before NTP is
+     * accepted with monotonic time and dated once the clock becomes valid. */
+    assert(attendance_prepare(1, "FACE", &event) == ATTENDANCE_PENDING_TIME);
+    assert(event.time_pending && event.event_id[0] == '\0');
+    assert(attendance_commit(&event, false) == ESP_ERR_INVALID_ARG);
+    attendance_note_pending(&event);
+    const time_t seen_at = s_now;
+    s_now += 20;
+    attendance_entry_t repeat = {0};
+    assert(attendance_prepare(1, "FACE", &repeat) == ATTENDANCE_DUPLICATE);
+    assert(attendance_assign_time(&event) == ESP_FAIL);
+    s_now += 100;
     s_clock_valid = true;
+    assert(attendance_assign_time(&event) == ESP_OK);
+    assert(!event.time_pending);
+    assert(event.epoch == seen_at);
+    char expected_timestamp[ATTENDANCE_TIMESTAMP_MAX];
+    manual_clock_format_epoch(seen_at, expected_timestamp, sizeof(expected_timestamp));
+    assert(strcmp(event.timestamp, expected_timestamp) == 0);
+    char expected_prefix[24];
+    snprintf(expected_prefix, sizeof(expected_prefix), "%lld-1-", (long long)seen_at);
+    assert(strncmp(event.event_id, expected_prefix, strlen(expected_prefix)) == 0);
+    assert(attendance_assign_time(&event) == ESP_ERR_INVALID_ARG);
+    assert(attendance_commit(&event, false) == ESP_OK);
+    assert(file_contains(TEST_CURRENT, event.event_id));
+    s_now += 61;
+
     assert(attendance_prepare(1, "FACE", &event) == ATTENDANCE_RECORDED);
     assert(event.person_id == 1);
     assert(event.event_id[0] != '\0');

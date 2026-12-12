@@ -23,6 +23,9 @@
 
 static const char *TAG = "attendance";
 static time_t s_last_record_time[ATTENDANCE_TRACKED_IDS];
+/* Monotonic cooldown for events accepted before the wall clock was valid. */
+static int64_t s_last_seen_monotonic[ATTENDANCE_TRACKED_IDS];
+static bool s_seen_monotonic[ATTENDANCE_TRACKED_IDS];
 
 static bool parse_timestamp(const char *text, time_t *epoch_out)
 {
@@ -95,6 +98,7 @@ static void restore_cooldowns_from_file(const char *path)
 esp_err_t attendance_init(void)
 {
     memset(s_last_record_time, 0, sizeof(s_last_record_time));
+    memset(s_seen_monotonic, 0, sizeof(s_seen_monotonic));
     FILE *file = fopen(ATTENDANCE_FILE, "a");
     if (file == NULL) {
         ESP_LOGE(TAG, "Cannot create %s", ATTENDANCE_FILE);
@@ -115,9 +119,22 @@ attendance_result_t attendance_prepare(uint16_t person_id, const char *method,
         method == NULL || method[0] == '\0' || entry_out == NULL) {
         return ATTENDANCE_ERROR;
     }
+    const int64_t monotonic = manual_clock_monotonic_s();
+    if (s_seen_monotonic[person_id] &&
+        monotonic - s_last_seen_monotonic[person_id] < ATTENDANCE_COOLDOWN_SECONDS) {
+        ESP_LOGI(TAG, "Duplicate ignored: ID=%u (%s)", person_id, method);
+        return ATTENDANCE_DUPLICATE;
+    }
     if (!manual_clock_is_valid()) {
-        ESP_LOGW(TAG, "Attendance ignored: waiting for Wi-Fi/NTP clock");
-        return ATTENDANCE_TIME_UNAVAILABLE;
+        attendance_entry_t entry = {0};
+        entry.person_id = person_id;
+        entry.monotonic_s = monotonic;
+        entry.time_pending = true;
+        snprintf(entry.method, sizeof(entry.method), "%s", method);
+        *entry_out = entry;
+        ESP_LOGW(TAG, "Attendance accepted before Wi-Fi/NTP clock: ID=%u t+%llds",
+                 person_id, (long long)monotonic);
+        return ATTENDANCE_PENDING_TIME;
     }
     const time_t now = manual_clock_now();
     const double elapsed = difftime(now, s_last_record_time[person_id]);
@@ -130,6 +147,7 @@ attendance_result_t attendance_prepare(uint16_t person_id, const char *method,
     attendance_entry_t entry = {0};
     entry.person_id = person_id;
     entry.epoch = now;
+    entry.monotonic_s = monotonic;
     snprintf(entry.method, sizeof(entry.method), "%s", method);
     manual_clock_format(entry.timestamp, sizeof(entry.timestamp));
     snprintf(entry.event_id, sizeof(entry.event_id), "%lld-%u-%08lx",
@@ -137,6 +155,29 @@ attendance_result_t attendance_prepare(uint16_t person_id, const char *method,
 
     *entry_out = entry;
     return ATTENDANCE_RECORDED;
+}
+
+void attendance_note_pending(const attendance_entry_t *entry)
+{
+    if (entry == NULL || entry->person_id == 0 ||
+        entry->person_id >= ATTENDANCE_TRACKED_IDS) return;
+    s_seen_monotonic[entry->person_id] = true;
+    s_last_seen_monotonic[entry->person_id] = entry->monotonic_s;
+}
+
+esp_err_t attendance_assign_time(attendance_entry_t *entry)
+{
+    if (entry == NULL || !entry->time_pending) return ESP_ERR_INVALID_ARG;
+    if (!manual_clock_is_valid()) return ESP_FAIL;
+    const int64_t elapsed = manual_clock_monotonic_s() - entry->monotonic_s;
+    if (elapsed < 0) return ESP_ERR_INVALID_ARG;
+    entry->epoch = manual_clock_now() - (time_t)elapsed;
+    manual_clock_format_epoch(entry->epoch, entry->timestamp, sizeof(entry->timestamp));
+    snprintf(entry->event_id, sizeof(entry->event_id), "%lld-%u-%08lx",
+             (long long)entry->epoch, (unsigned)entry->person_id,
+             (unsigned long)esp_random());
+    entry->time_pending = false;
+    return ESP_OK;
 }
 
 static esp_err_t rotate_history_if_needed(void)
@@ -167,8 +208,8 @@ static esp_err_t rotate_history_if_needed(void)
 esp_err_t attendance_commit(const attendance_entry_t *entry,
                             bool durable_copy_exists)
 {
-    if (entry == NULL || entry->event_id[0] == '\0' || entry->person_id == 0 ||
-        entry->person_id >= ATTENDANCE_TRACKED_IDS) {
+    if (entry == NULL || entry->time_pending || entry->event_id[0] == '\0' ||
+        entry->person_id == 0 || entry->person_id >= ATTENDANCE_TRACKED_IDS) {
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -197,6 +238,8 @@ esp_err_t attendance_commit(const attendance_entry_t *entry,
     }
 
     s_last_record_time[entry->person_id] = entry->epoch;
+    s_seen_monotonic[entry->person_id] = true;
+    s_last_seen_monotonic[entry->person_id] = entry->monotonic_s;
     ESP_LOGI(TAG, "ATTENDANCE SAVED: %s | ID=%u | %s | event=%s",
              entry->timestamp, entry->person_id, entry->method, entry->event_id);
     if (local_result != ESP_OK) {

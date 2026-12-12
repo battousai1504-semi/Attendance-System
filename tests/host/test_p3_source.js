@@ -43,7 +43,10 @@ assert.match(audio, /crc32_bytes/);
 assert.match(app, /const uint16_t student_id = student\.student_id;/);
 assert.match(app, /audio_feedback_notify_attendance\(student_id\)/);
 assert.match(app, /attendance_prepare\(student_id, "FACE"/);
-assert.match(app, /rec\.student_id\s*=\s*student_id;/);
+assert.match(app, /rec\.student_id\s*=\s*student->student_id;/);
+// Faces seen before Wi-Fi/NTP are greeted, held and dated later.
+assert.match(app, /ATTENDANCE_PENDING_TIME/);
+assert.match(app, /flush_pending_time_attendance\(\);\s*face_engine_result_t result/);
 assert.doesNotMatch(app, /notify_attendance\(\(uint16_t\)result->id\)/);
 assert.match(audio, /AUDIO_FEEDBACK_STUDENT_TRACK_BASE \+ student_id/);
 assert.match(audio, /AUDIO_GREETING_GUARD_MS/);

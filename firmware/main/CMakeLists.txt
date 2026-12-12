@@ -60,6 +60,12 @@ idf_component_register(
 target_compile_definitions(${COMPONENT_LIB} PRIVATE
     CDP_FIRMWARE_VERSION=\"${PROJECT_VER}\")
 
+# Test-only: -DCDP_TEST_DELAY_NTP_S=N delays NTP to test offline attendance.
+if(CDP_TEST_DELAY_NTP_S)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE
+        CDP_TEST_DELAY_NTP_S=${CDP_TEST_DELAY_NTP_S})
+endif()
+
 if(CDP_OTA_ROLLBACK_TEST)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE
         CDP_OTA_ROLLBACK_TEST=1)
