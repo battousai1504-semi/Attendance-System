@@ -35,3 +35,8 @@ Thumbs.db
 
 # graphify knowledge graph (local cache, rebuilt on demand)
 graphify-out/
+
+# v4 build outputs; keep binary test fixtures
+/build/
+/firmware/sdkconfig
+!/firmware/test/host/fixtures/*.bin

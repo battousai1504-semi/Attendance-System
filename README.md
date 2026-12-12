@@ -1,3 +1,7 @@
+> **v4 rewrite in progress on branch `rewrite/v4`.** The v3 sources now live in
+> [`legacy/`](legacy/); see [docs/REWRITE_PLAN.md](docs/REWRITE_PLAN.md) for the plan and status.
+> The rest of this README still describes v3.
+
 # Edge Attendance System
 
 An offline-tolerant classroom attendance prototype built with an ESP32-S3

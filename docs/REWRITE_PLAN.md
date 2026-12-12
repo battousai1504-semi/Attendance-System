@@ -56,7 +56,7 @@ firmware/                      ESP-IDF 6.0.2 project
     portal/                    SoftAP, captive DNS, HTTP API, embedded setup pages
     ota/                       manifest check, HTTPS OTA, boot health gate
     human_face_recognition/    vendored ESP-DL component (unchanged)
-  test/                        host build (CMake + Unity) of every pure module
+  test/host/                   host build (CMake, ASan/UBSan, no external deps) of every pure module and file store
 backend/                       Google Apps Script, clasp layout (.js locally)
   src/{Api,Auth,Sessions,Reports,Devices,Schema,Config}.js
   src/ui/Dashboard.html        teacher page
@@ -85,9 +85,13 @@ Vietnamese for everything a teacher sees.
 
 ## Phases and exit criteria
 
-1. **Foundation** — layout, `legacy/` move, `platform` + `storage`
+1. **Foundation** ✅ — layout, `legacy/` move, `platform` + `storage`
    components with compatibility fixture tests, one `./scripts/test.sh`,
    CI. *Exit:* host tests green; v3 fixtures decode.
+   Done: 230 host checks; fixtures in `firmware/test/host/fixtures/` were
+   produced by the v3 codecs at `035ca61`. Carry-over for phase 2: v4 uses
+   only `sdkconfig.defaults`; port the non-default options v3 relied on
+   from `legacy/firmware/sdkconfig` (PSRAM/camera/ESP-DL/HTTP stack sizes).
 2. **Device core** — `attendance`, `vision`, `audio`, `net`, `ota`,
    minimal `app_main`. *Exit:* flashed over the test robot without erase,
    recognises the already-enrolled faces, uploads, greets, survives
