@@ -17,12 +17,12 @@ class AudioRosterPlanTest(unittest.TestCase):
             workbook = root / "list.xlsx"
             worksheet = '''<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
               <sheetData><row r="4"><c r="A4"><v>1</v></c>
-              <c r="B4" t="inlineStr"><is><t>Lê Gia Bảo</t></is></c></row></sheetData>
+              <c r="B4" t="inlineStr"><is><t>Lý Văn Tèo</t></is></c></row></sheetData>
               </worksheet>'''
             with ZipFile(workbook, "w") as archive:
                 archive.writestr("xl/worksheets/sheet1.xml", worksheet)
             roster = root / "students.json"
-            roster.write_text(json.dumps({"students": [{"id": 7, "name": "Lê Gia Bảo"}]}),
+            roster.write_text(json.dumps({"students": [{"id": 7, "name": "Lý Văn Tèo"}]}),
                               encoding="utf-8")
             rows = recording_rows(workbook, roster)
             self.assertEqual(rows[0][0], 7)

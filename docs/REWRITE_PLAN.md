@@ -1,0 +1,105 @@
+# Attendance System v4 — rewrite plan
+
+Branch: `rewrite/v4` (forked from `035ca61` on `feature/personalized-audio-teacher-ux`).
+
+## Goal
+
+A clean codebase for the same product: an ESP32-S3 robot recognises
+students on-device, greets them by name, and reports attendance to Google
+Sheets, where teachers read the result. The rewrite is driven by two
+problems with v3:
+
+1. **Code structure.** Single files carry many responsibilities
+   (`enroll_server.c` 1.2k lines, `Code.gs` 1.5k lines, `http_upload.c`
+   0.9k lines), helpers are duplicated (CRC32 ×3, URL decoding ×2), tests
+   assert on source text with regexes, and names/docs follow old
+   project phases (P2.4, P3…).
+2. **Teacher experience.** The users are older, non-technical teachers.
+   Every step they take must be obvious, and daily use must need no steps.
+
+## What v4 must keep working (compatibility contract)
+
+A v4 image is flashed over a deployed v3 robot **without erasing flash**,
+and the v4 backend serves the existing Google Sheet. Therefore v4 reads
+and writes these formats unchanged:
+
+| Data | Where | Format kept |
+|---|---|---|
+| Partition table | flash | `nvs 0x9000`, `ota_0/ota_1 6 MB`, `faces` SPIFFS 2 MB, `otadata` |
+| Runtime config | NVS `device_cfg` | A/B `device_config_record_t` (magic `0x43445032`, schema 1, CRC32) |
+| Face ↔ student map | NVS `student_db`, key `s%03u` | `name\|class\|student_id` (legacy `name\|class` ⇒ id = face id) |
+| Enrollment done flag | NVS `student_db/enroll_done` | `u8` |
+| Maintenance request | NVS `maintenance/enroll_once` | `u8` |
+| Audio settings | NVS `audio_cfg/settings` | `audio_config_record_t` magic `0x41554433` |
+| Face embeddings | SPIFFS `/spiffs` | ESP-DL `DataBase` file (vendored component unchanged) |
+| Upload outbox | `/spiffs/upload_outbox.bin` | magic `0x4154544E`, v2 records with CRC32 (v1 readable) |
+| Local history | `/spiffs/attendance.csv` (+`.previous.csv`) | `event_id,timestamp,student_id,method` |
+| Class roster | `/spiffs/class_roster.txt` | `STT\|name\|class` per line |
+| Cloud API | Apps Script `/exec` | API v2 JSON (`attendance`, `heartbeat`, `ota_manifest`) |
+| Sheets | Google Sheet | schema v2: Attendance, Students, Classes, Sessions, Devices, AuditLog |
+| SD card | DFPlayer | `/mp3/0001–0006` system, `/mp3/1001–1050` greeting = 1000 + STT |
+
+Each row gets a host test that decodes a fixture captured from v3.
+
+## Repository layout
+
+```
+firmware/                      ESP-IDF 6.0.2 project
+  main/app_main.c              boot sequence only
+  components/
+    platform/                  crc32, url/form codec, json escape, clock (wall + monotonic), led
+    storage/                   config A/B, identity map, roster, outbox, history  (pure codecs + NVS/SPIFFS adapters)
+    attendance/                cooldown, pre-NTP queue, persist pipeline (outbox first, then history)
+    vision/                    camera + face engine wrapper
+    audio/                     DFPlayer protocol + feedback queue
+    net/                       Wi-Fi station, SNTP, cloud client, heartbeat
+    portal/                    SoftAP, captive DNS, HTTP API, embedded setup pages
+    ota/                       manifest check, HTTPS OTA, boot health gate
+    human_face_recognition/    vendored ESP-DL component (unchanged)
+  test/                        host build (CMake + Unity) of every pure module
+backend/                       Google Apps Script, clasp layout (.js locally)
+  src/{Api,Auth,Sessions,Reports,Devices,Schema,Config}.js
+  src/ui/Dashboard.html        teacher page
+  test/                        Node tests that load src/*.js into a VM
+tools/attendance_tools/        Python CLI: roster build, SD check, OTA package
+docs/                          setup, handover, teacher guide, API, architecture, testing, ADRs
+legacy/                        v3 sources, read-only reference until parity, then deleted
+```
+
+Rules: one responsibility per file, target < 400 lines; every module with
+logic has a pure core tested on the host; English for code and comments,
+Vietnamese for everything a teacher sees.
+
+## Teacher-facing behaviour in v4
+
+| Flow | v3 | v4 |
+|---|---|---|
+| First setup | join AP by typing a password, type `192.168.4.1/config`, save, restart, rejoin, type `192.168.4.1` | scan the QR sticker → phone opens the setup page by itself (captive portal) → ① Wi-Fi ② capture faces ③ Done; no restart in between |
+| Enrollment | press Capture at the right moment, one photo | page shows the next student; robot counts "3-2-1" and captures 3 photos automatically; Skip for absent students |
+| Daily use | (fixed in v3.2) sessions open themselves | unchanged: Mon–Fri timetable, no teacher action |
+| Seeing results | long dashboard full of technical terms | one screen: "Sáng nay 5A1: 28/30", absent list, one-tap **Có phép** with preset reasons; technical panels under "Quản trị" |
+| Login | lost when the browser closes, 6 h max | remembered on the device for 90 days, installable as a home-screen icon |
+| End-of-session email | "CSV attached" | body lists absent / late / excused names; CSV attached |
+| Robot status | one small LED | spoken status at boot ("đã sẵn sàng", "chưa có mạng, vẫn điểm danh") + red/green banner on the dashboard |
+| Wi-Fi changed | robot silently offline; hold BOOT 2.5 s | robot reopens the setup page by itself after 3 min without Wi-Fi; BOOT stays as a fallback |
+
+## Phases and exit criteria
+
+1. **Foundation** — layout, `legacy/` move, `platform` + `storage`
+   components with compatibility fixture tests, one `./scripts/test.sh`,
+   CI. *Exit:* host tests green; v3 fixtures decode.
+2. **Device core** — `attendance`, `vision`, `audio`, `net`, `ota`,
+   minimal `app_main`. *Exit:* flashed over the test robot without erase,
+   recognises the already-enrolled faces, uploads, greets, survives
+   reboot and pre-NTP start.
+3. **Setup portal** — captive portal, QR, one-pass wizard, auto-capture,
+   Wi-Fi-loss fallback, spoken status. *Exit:* a first-time setup on a
+   phone needs no typed address and no restart.
+4. **Backend + dashboard** — module split, simplified teacher page,
+   remembered login, email summary. *Exit:* same Sheet, all backend tests
+   ported, deployed on staging.
+5. **Tools, docs, cleanup** — Python CLI, consolidated docs, delete
+   `legacy/`, full acceptance run on hardware.
+
+Each phase ends with tests green and a commit; phases 2, 3 and 5 also end
+with an on-board check.
