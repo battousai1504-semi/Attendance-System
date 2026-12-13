@@ -128,8 +128,9 @@ static bool send_heartbeat(void)
         s.reported_failures = 0;
         s.last_error[0] = '\0';
         s.latency_ms = response.latency_ms;
-        ESP_LOGI(TAG, "Heartbeat ok: rssi=%d heap=%lu psram=%lu pending=%lu %lu ms",
+        ESP_LOGI(TAG, "Heartbeat ok: rssi=%d heap=%lu (lowest %lu) psram=%lu pending=%lu %lu ms",
                  heartbeat.rssi, (unsigned long)heartbeat.free_heap,
+                 (unsigned long)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
                  (unsigned long)heartbeat.free_psram, (unsigned long)heartbeat.pending_events,
                  (unsigned long)response.latency_ms);
         return true;

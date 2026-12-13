@@ -1,4 +1,5 @@
 #include "driver/gpio.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -26,7 +27,7 @@
 
 static const char *TAG = "duty";
 static duty_config_t s_config;
-static capture_t s_capture;
+EXT_RAM_BSS_ATTR static capture_t s_capture;
 static setup_policy_t s_policy;
 static bool s_complete;      /* cached setup_is_complete() */
 static int s_camera_failures;

@@ -6,6 +6,7 @@
  * an offline router must never undo a good firmware. */
 
 #include "esp_app_desc.h"
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_partition.h"
@@ -47,7 +48,7 @@
 
 static const char *TAG = "app";
 static history_t s_history;
-static attendance_t s_attendance;
+EXT_RAM_BSS_ATTR static attendance_t s_attendance;
 static classroom_t s_room;
 
 /* Stops here with a fast blink; an unconfirmed update rolls back instead. */
