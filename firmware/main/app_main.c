@@ -37,7 +37,6 @@
 #define DATA_DIR                "/spiffs"
 #define DATA_PARTITION          "faces"
 #define HISTORY_MAX_BYTES       (256 * 1024)
-#define CLOCK_WAIT_S            30
 #define CAMERA_FAILURE_LIMIT    3
 
 static const char *TAG = "app";
@@ -97,16 +96,6 @@ static void check_identities(const kv_t *kv)
              identity_enrollment_complete(kv) ? "complete" : "open");
     if (faces != students) {
         ESP_LOGE(TAG, "Face and student databases disagree; re-enroll in the setup portal");
-    }
-}
-
-static void wait_for_clock(void)
-{
-    for (int second = 0; second < CLOCK_WAIT_S && !clock_wall_valid(); second++) {
-        vTaskDelay(pdMS_TO_TICKS(1000));
-    }
-    if (!clock_wall_valid()) {
-        ESP_LOGW(TAG, "No clock yet; attendance is held and dated when it arrives");
     }
 }
 
@@ -220,7 +209,6 @@ void app_main(void)
         ESP_ERROR_CHECK(esp_event_loop_create_default());
         ESP_ERROR_CHECK(cloud_client_init());
         wifi_link_start(config.wifi_ssid, config.wifi_password);
-        wait_for_clock();
         const uploader_config_t cloud = {
             .cloud_url = config.cloud_url,
             .device_secret = config.device_secret,

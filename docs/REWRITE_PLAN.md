@@ -98,7 +98,14 @@ Vietnamese for everything a teacher sees.
    reboot and pre-NTP start.
    Code complete: 358 host checks, image 4.5 MB. Vision dependencies are
    pinned to v3's versions (esp-dl 3.3.11, dl_fft 0.6.0) because the face
-   database on deployed robots was produced by them. On-board check pending.
+   database on deployed robots was produced by them.
+   On-board check 2026-12-13 (flashed over v3, nothing erased), offline part:
+   v4 storage read all v3 data; faces enrolled by v3 recognised by STT with
+   the right greeting (832-872 per mille, 1-2 s); stranger ignored; no
+   duplicate events; attendance accepted without a clock; recognition starts
+   3.4 s after power-on (v3: up to 34 s without Wi-Fi); same after a reboot.
+   *Still open:* the online part, which needs the robot's Wi-Fi: NTP, dating
+   of held events, upload, heartbeat, OTA check, cooldown after a reboot.
 3. **Setup portal** — captive portal, QR, one-pass wizard, auto-capture,
    Wi-Fi-loss fallback, spoken status. *Exit:* a first-time setup on a
    phone needs no typed address and no restart.
