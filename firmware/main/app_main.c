@@ -21,6 +21,7 @@
 
 #include "attendance/attendance.h"
 #include "audio/audio.h"
+#include "net/cloud_client.h"
 #include "net/uploader.h"
 #include "net/wifi_link.h"
 #include "ota/ota.h"
@@ -217,6 +218,7 @@ void app_main(void)
     if (configured) {
         ESP_ERROR_CHECK(esp_netif_init());
         ESP_ERROR_CHECK(esp_event_loop_create_default());
+        ESP_ERROR_CHECK(cloud_client_init());
         wifi_link_start(config.wifi_ssid, config.wifi_password);
         wait_for_clock();
         const uploader_config_t cloud = {

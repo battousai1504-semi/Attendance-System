@@ -25,27 +25,22 @@ typedef struct {
     bool redirect_rejected;
 } exchange_t;
 
-static SemaphoreHandle_t request_mutex(void)
+static SemaphoreHandle_t s_request_mutex;
+
+esp_err_t cloud_client_init(void)
 {
-    static StaticSemaphore_t storage;
-    static SemaphoreHandle_t mutex;
-    static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
-    if (mutex == NULL) {
-        taskENTER_CRITICAL(&lock);
-        if (mutex == NULL) mutex = xSemaphoreCreateMutexStatic(&storage);
-        taskEXIT_CRITICAL(&lock);
-    }
-    return mutex;
+    if (s_request_mutex == NULL) s_request_mutex = xSemaphoreCreateMutex();
+    return s_request_mutex == NULL ? ESP_ERR_NO_MEM : ESP_OK;
 }
 
 void cloud_client_lock(void)
 {
-    xSemaphoreTake(request_mutex(), portMAX_DELAY);
+    xSemaphoreTake(s_request_mutex, portMAX_DELAY);
 }
 
 void cloud_client_unlock(void)
 {
-    xSemaphoreGive(request_mutex());
+    xSemaphoreGive(s_request_mutex);
 }
 
 static void follow_redirect(esp_http_client_handle_t client, exchange_t *exchange)
@@ -113,6 +108,7 @@ static esp_err_t on_event(esp_http_client_event_t *event)
 esp_err_t cloud_post(const char *url, const char *json, cloud_response_t *response)
 {
     if (url == NULL || json == NULL || response == NULL) return ESP_ERR_INVALID_ARG;
+    if (s_request_mutex == NULL) return ESP_ERR_INVALID_STATE;
     memset(response, 0, sizeof(*response));
     exchange_t exchange = {.response = response};
     const esp_http_client_config_t config = {

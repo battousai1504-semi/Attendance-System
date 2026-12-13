@@ -22,6 +22,9 @@ typedef struct {
     bool complete;   /* body fits and the redirect target was trusted */
 } cloud_response_t;
 
+/* Call once at boot, before any other function here. */
+esp_err_t cloud_client_init(void);
+
 /* Returns ESP_OK when an HTTP response was received (check it yourself). */
 esp_err_t cloud_post(const char *url, const char *json, cloud_response_t *response);
 
