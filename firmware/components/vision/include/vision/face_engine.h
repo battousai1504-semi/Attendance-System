@@ -1,39 +1,25 @@
 #pragma once
 
-/* On-device face detection and recognition (ESP-DL). Embeddings live in the
- * ESP-DL database under data_dir; face ids are 1-based in enrollment order.
- * Not thread-safe: call from one task at a time. */
+/* On-device face detection and embedding (ESP-DL). Who a face belongs to is
+ * decided by storage/face_db. Call from one task at a time. */
 
 #include "esp_err.h"
+#include "storage/face_db.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-typedef enum {
-    FACE_NONE,       /* no face in the frame */
-    FACE_UNKNOWN,    /* a face, not enrolled */
-    FACE_MATCH,
-    FACE_ENROLLED,   /* face_engine_enroll succeeded */
-    FACE_MULTIPLE,   /* enroll needs exactly one face */
-    FACE_CAMERA_ERROR,
-} face_state_t;
+esp_err_t face_engine_start(void);
 
 typedef struct {
-    face_state_t state;
-    int face_id;          /* for FACE_MATCH / FACE_ENROLLED */
-    int similarity_milli; /* cosine similarity x 1000 for FACE_MATCH */
-} face_result_t;
+    int faces;      /* in the frame; -1 when no usable frame was captured */
+    int face_width; /* of the largest (nearest) face, in pixels */
+} face_look_t;
 
-esp_err_t face_engine_start(const char *data_dir);
-
-/* Captures one frame. Recognition uses the largest face. */
-face_result_t face_engine_recognize(void);
-face_result_t face_engine_enroll(void);
-
-int face_engine_count(void);
-esp_err_t face_engine_remove_last(void);
-esp_err_t face_engine_clear(void);
+/* Captures one frame and computes the embedding of the nearest face. With
+ * several children in view the one in front counts, not those behind. */
+face_look_t face_engine_look(float embedding[FACE_EMBEDDING_SIZE]);
 
 #ifdef __cplusplus
 }

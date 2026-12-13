@@ -16,12 +16,12 @@ static esp_err_t fake_stage(void *context, const outbox_event_t *event)
     return s_cloud.result;
 }
 
-static identity_t student(uint16_t id, const char *name)
+static student_t student(uint16_t id, const char *name)
 {
-    identity_t identity = {.face_id = 9, .student_id = id};
-    snprintf(identity.name, sizeof(identity.name), "%s", name);
-    snprintf(identity.class_name, sizeof(identity.class_name), "5A1");
-    return identity;
+    student_t student = {.id = id};
+    snprintf(student.name, sizeof(student.name), "%s", name);
+    snprintf(student.class_name, sizeof(student.class_name), "5A1");
+    return student;
 }
 
 static void at(long long monotonic, time_t wall)
@@ -41,8 +41,8 @@ void test_attendance(void)
     memset(&s_cloud, 0, sizeof(s_cloud));
     CHECK_INT(attendance_init(&attendance, &config), ESP_OK);
 
-    /* A normal event: STT (not the face id) goes to cloud and history. */
-    const identity_t an = student(7, "Lý Văn Tèo");
+    /* A normal event: the STT goes to cloud and history. */
+    const student_t an = student(7, "Lý Văn Tèo");
     at(100, NOON);
     CHECK_INT(attendance_record(&attendance, &an, 812), ATTENDANCE_RECORDED);
     CHECK_INT(s_cloud.count, 1);
@@ -56,7 +56,7 @@ void test_attendance(void)
     /* Cooldown: duplicate at 59 s, new event at 60 s. Other students free. */
     at(159, NOON + 59);
     CHECK_INT(attendance_record(&attendance, &an, 800), ATTENDANCE_DUPLICATE);
-    const identity_t binh = student(8, "Vũ Đình Mẫu");
+    const student_t binh = student(8, "Vũ Đình Mẫu");
     CHECK_INT(attendance_record(&attendance, &binh, 1200), ATTENDANCE_RECORDED);
     CHECK_INT(s_cloud.events[1].confidence_milli, 1000); /* clamped */
     at(160, NOON + 60);
@@ -77,7 +77,7 @@ void test_attendance(void)
      * the time they actually arrived. */
     memset(&s_cloud, 0, sizeof(s_cloud));
     CHECK_INT(attendance_init(&attendance, &config), ESP_OK);
-    const identity_t chi = student(9, "Nguyễn Thị Ánh");
+    const student_t chi = student(9, "Nguyễn Thị Ánh");
     at(40, 0);
     CHECK_INT(attendance_record(&attendance, &chi, 700), ATTENDANCE_HELD);
     at(70, 0);
@@ -95,7 +95,7 @@ void test_attendance(void)
 
     /* Cloud queue failure: nothing recorded, no greeting. */
     s_cloud.result = ESP_ERR_NO_MEM;
-    const identity_t dung = student(10, "Trần Dũng");
+    const student_t dung = student(10, "Trần Dũng");
     const size_t before = history_count(&history);
     CHECK_INT(attendance_record(&attendance, &dung, 700), ATTENDANCE_FAILED);
     CHECK_INT(history_count(&history), before);
@@ -106,12 +106,12 @@ void test_attendance(void)
     history_t broken = history;
     snprintf(broken.path, sizeof(broken.path), "/nonexistent/attendance.csv");
     attendance.history = &broken;
-    const identity_t em = student(11, "Phạm Em");
+    const student_t em = student(11, "Phạm Em");
     CHECK_INT(attendance_record(&attendance, &em, 700), ATTENDANCE_RECORDED);
     attendance.stage = NULL; /* no cloud: history is the only copy */
-    const identity_t giang = student(12, "Giang");
+    const student_t giang = student(12, "Giang");
     CHECK_INT(attendance_record(&attendance, &giang, 700), ATTENDANCE_FAILED);
 
-    CHECK_INT(attendance_record(&attendance, &(identity_t){.student_id = 0}, 1),
+    CHECK_INT(attendance_record(&attendance, &(student_t){.id = 0}, 1),
               ATTENDANCE_FAILED);
 }

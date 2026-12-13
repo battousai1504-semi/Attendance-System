@@ -19,8 +19,8 @@
 
 #include "esp_err.h"
 #include "storage/history.h"
-#include "storage/identity.h"
 #include "storage/outbox.h"
+#include "storage/student.h"
 
 #define ATTENDANCE_COOLDOWN_S 60
 #define ATTENDANCE_HELD_MAX   64
@@ -49,11 +49,11 @@ typedef struct {
     attendance_stage_fn stage;
     void *stage_context;
     /* Per student: last event by wall clock and by seconds since boot. */
-    time_t last_wall[IDENTITY_MAX + 1];
-    int64_t last_monotonic[IDENTITY_MAX + 1];
-    bool seen_this_boot[IDENTITY_MAX + 1];
+    time_t last_wall[STUDENT_ID_MAX + 1];
+    int64_t last_monotonic[STUDENT_ID_MAX + 1];
+    bool seen_this_boot[STUDENT_ID_MAX + 1];
     struct {
-        identity_t identity;
+        student_t student;
         int confidence_milli;
         int64_t monotonic_s;
     } held[ATTENDANCE_HELD_MAX];
@@ -63,7 +63,7 @@ typedef struct {
 /* Restores cooldowns from the history file. */
 esp_err_t attendance_init(attendance_t *attendance, const attendance_config_t *config);
 
-attendance_result_t attendance_record(attendance_t *attendance, const identity_t *identity,
+attendance_result_t attendance_record(attendance_t *attendance, const student_t *student,
                                       int confidence_milli);
 
 /* Dates and persists held events once the clock is valid; call often.

@@ -2,7 +2,8 @@
 
 /* Small persistent settings: audio on/off and volume, and the latched
  * "open the setup portal after restart" request. Layouts match v3 (NVS
- * "audio_cfg"/"settings" record, "maintenance"/"enroll_once" u8). */
+ * "audio_cfg"/"settings" record, "maintenance"/"enroll_once" u8,
+ * "student_db"/"enroll_done" u8). */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -39,3 +40,8 @@ esp_err_t audio_settings_save(const kv_t *kv, const audio_settings_t *settings);
 bool setup_request_pending(const kv_t *kv);
 esp_err_t setup_request_set(const kv_t *kv);
 esp_err_t setup_request_clear(const kv_t *kv);
+
+/* The teacher finished setup ("Xong"). Until then the robot returns to the
+ * setup page after a power cut. */
+bool setup_is_complete(const kv_t *kv);
+esp_err_t setup_set_complete(const kv_t *kv, bool complete);

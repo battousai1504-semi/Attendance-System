@@ -5,7 +5,9 @@ int g_failures;
 
 void test_platform(void);
 void test_config(void);
-void test_identity(void);
+void test_settings(void);
+void test_faces(void);
+void test_setup(void);
 void test_roster(void);
 void test_outbox(void);
 void test_history(void);
@@ -13,6 +15,7 @@ void test_attendance(void);
 void test_protocol(void);
 void test_audio(void);
 void test_manifest(void);
+void test_captive_dns(void);
 
 static const struct {
     const char *name;
@@ -20,7 +23,9 @@ static const struct {
 } k_suites[] = {
     {"platform", test_platform},
     {"config", test_config},
-    {"identity", test_identity},
+    {"settings", test_settings},
+    {"faces", test_faces},
+    {"setup", test_setup},
     {"roster", test_roster},
     {"outbox", test_outbox},
     {"history", test_history},
@@ -28,6 +33,7 @@ static const struct {
     {"protocol", test_protocol},
     {"audio", test_audio},
     {"manifest", test_manifest},
+    {"dns", test_captive_dns},
 };
 
 int main(int argc, char **argv)

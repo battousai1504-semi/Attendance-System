@@ -1,5 +1,6 @@
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "esp_heap_caps.h"
@@ -207,6 +208,24 @@ esp_err_t uploader_start(const uploader_config_t *config)
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;
+}
+
+bool uploader_probe(const config_values_t *config, const char *firmware_version)
+{
+    const cloud_identity_t identity = {.device_id = config->device_id,
+                                       .device_secret = config->device_secret,
+                                       .firmware_version = firmware_version};
+    const cloud_heartbeat_t heartbeat = {.uptime_s = (uint32_t)clock_monotonic_s(),
+                                         .rssi = wifi_link_rssi()};
+    char request[CLOUD_REQUEST_MAX];
+    cloud_response_t *response = malloc(sizeof(*response));
+    const bool accepted =
+        response != NULL &&
+        cloud_build_heartbeat(&identity, &heartbeat, request, sizeof(request)) &&
+        cloud_post(config->cloud_url, request, response) == ESP_OK && response->complete &&
+        response->json && cloud_response_accepts(response->body, "device_id", config->device_id);
+    free(response);
+    return accepted;
 }
 
 esp_err_t uploader_fetch_ota_manifest(char *out, size_t out_size)

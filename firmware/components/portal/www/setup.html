@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cài đặt robot điểm danh</title>
+<style>
+:root{--ink:#14213d;--soft:#5b6780;--line:#d8deea;--bg:#f3f6fb;--main:#1f5fd6;--ok:#12764a;--okbg:#e5f6ed;--bad:#b3261e;--badbg:#fdecea;--warn:#8a5200;--warnbg:#fff4e0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:14px 14px 40px}
+h1{font-size:27px;line-height:1.25;margin:6px 0 10px}
+p{margin:0 0 12px}
+nav{display:flex;gap:8px;margin:4px 0 16px}
+nav button{flex:1;padding:8px 4px;border:0;border-radius:12px;background:#e3e9f4;color:var(--soft);font-family:inherit;font-weight:600;font-size:16px;line-height:1.25}
+nav button.here{background:var(--main);color:#fff}
+nav button.done{background:var(--okbg);color:var(--ok)}
+section{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px}
+[hidden]{display:none!important}
+.big{display:block;width:100%;min-height:62px;margin:12px 0 0;padding:12px 16px;border:0;border-radius:14px;background:var(--main);color:#fff;font-family:inherit;font-weight:700;font-size:21px;line-height:1.3}
+.big.plain{background:#e9eef8;color:var(--ink)}
+.big.danger{background:var(--badbg);color:var(--bad)}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #f2a900;outline-offset:2px}
+.net{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:58px;margin:8px 0 0;padding:10px 14px;border:2px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);font-family:inherit;font-weight:600;font-size:19px;line-height:1.3;text-align:left}
+.net span:first-child{overflow-wrap:anywhere}
+.net small{color:var(--soft);font-weight:500;white-space:nowrap}
+label{display:block;font-weight:600;margin:14px 0 6px}
+input[type=text],input[type=password],input[type=url]{width:100%;min-height:56px;padding:10px 14px;border:2px solid #b9c3d6;border-radius:12px;font:inherit;background:#fff;color:var(--ink)}
+.check{display:flex;align-items:center;gap:10px;font-weight:500}
+.check input{width:26px;height:26px}
+.note{padding:12px 14px;border-radius:12px;margin:12px 0 0}
+.note.ok{background:var(--okbg);color:var(--ok)}
+.note.bad{background:var(--badbg);color:var(--bad)}
+.note.warn{background:var(--warnbg);color:var(--warn)}
+.note.busy{background:#e8effc;color:#174aa8}
+.who{text-align:center;padding:6px 0 2px}
+.who small{display:block;color:var(--soft)}
+.who b{display:block;font-size:31px;line-height:1.25;overflow-wrap:anywhere}
+#stage{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:172px;margin-top:10px;border-radius:16px;background:#eef3fc;text-align:center;padding:14px;font-size:21px;font-weight:600}
+#count{font-size:78px;line-height:1;font-weight:800;color:var(--main)}
+.dots{display:flex;gap:12px;margin-top:12px}
+.dots i{width:26px;height:26px;border-radius:50%;border:3px solid #9fb3d9}
+.dots i.on{background:var(--ok);border-color:var(--ok)}
+#list{list-style:none;margin:8px 0 0;padding:0}
+#list button{display:flex;gap:12px;width:100%;min-height:52px;padding:10px 8px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left}
+#list button.now{background:#eef3fc;font-weight:700}
+#list .mark{width:26px;flex:none;text-align:center}
+#list .done .mark{color:var(--ok);font-weight:800}
+.row{display:flex;gap:10px}
+.row .big{flex:1}
+details{margin-top:18px;color:var(--soft)}
+summary{padding:10px 0;font-weight:600;cursor:pointer}
+details hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+#lost{position:fixed;left:0;right:0;bottom:0;padding:14px;background:var(--warnbg);color:var(--warn);text-align:center;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="Các bước">
+  <button type="button" data-go="wifi">1. Wi-Fi</button>
+  <button type="button" data-go="faces">2. Chụp mặt</button>
+  <button type="button" data-go="end">3. Xong</button>
+</nav>
+
+<section id="wifi" hidden>
+  <h1>Nối Wi-Fi cho robot</h1>
+  <div id="wifiNow" hidden>
+    <p class="note ok">Robot đang dùng Wi-Fi <b id="wifiName"></b>.</p>
+    <button type="button" class="big" id="wifiNext">Tiếp tục</button>
+    <button type="button" class="big plain" id="wifiChange">Đổi sang Wi-Fi khác</button>
+  </div>
+  <div id="wifiPick">
+    <p id="wifiLead">Bấm vào tên Wi-Fi của trường.</p>
+    <div id="nets"></div>
+    <button type="button" class="big plain" id="rescan">Tìm lại</button>
+  </div>
+  <form id="wifiForm" hidden>
+    <p>Wi-Fi: <b id="pickedName"></b></p>
+    <div id="passwordBox">
+      <label for="password">Mật khẩu Wi-Fi</label>
+      <input id="password" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="63">
+    </div>
+    <div id="cloudBox" hidden>
+      <p class="note warn">Robot này chưa có thông tin máy chủ. Phần dưới do người lắp đặt điền.</p>
+      <label for="url">Địa chỉ máy chủ</label>
+      <input id="url" type="url" maxlength="383" autocapitalize="none" autocomplete="off">
+      <label for="device">Mã robot</label>
+      <input id="device" type="text" maxlength="31" autocapitalize="none" autocomplete="off">
+      <label for="secret">Khóa bí mật</label>
+      <input id="secret" type="password" maxlength="127" autocomplete="new-password">
+    </div>
+    <button type="submit" class="big" id="connect">Kết nối</button>
+    <button type="button" class="big plain" id="backToNets">Chọn Wi-Fi khác</button>
+  </form>
+  <div id="wifiNote" class="note" role="status" hidden></div>
+</section>
+
+<section id="faces" hidden>
+  <div id="faceWork">
+    <div class="who"><small id="progress"></small><b id="name"></b><small id="detail"></small></div>
+    <div id="stage" role="status"><div id="count" hidden></div><div id="say"></div>
+      <div class="dots" id="dots" hidden><i></i><i></i><i></i></div></div>
+    <div id="buttons"></div>
+  </div>
+  <details id="listBox"><summary>Danh sách lớp</summary><p>Bấm vào tên để chụp hoặc chụp lại.</p><ul id="list"></ul></details>
+</section>
+
+<section id="end" hidden>
+  <h1 id="endTitle"></h1>
+  <p id="endText"></p>
+  <button type="button" class="big" id="finish">Bắt đầu điểm danh</button>
+  <div id="endNote" class="note" role="status" hidden></div>
+</section>
+
+<details id="admin">
+  <summary>Dành cho người lắp đặt</summary>
+  <label for="roster">Danh sách lớp (class_roster.txt)</label>
+  <input id="roster" type="file" accept=".txt,text/plain">
+  <button type="button" class="big plain" id="sendRoster">Nạp danh sách lớp</button>
+  <hr>
+  <label class="check"><input id="sound" type="checkbox"> Bật giọng nói</label>
+  <label for="track">Nghe thử lời chào của STT</label>
+  <div class="row"><input id="track" type="text" inputmode="numeric" maxlength="2" value="1"><button type="button" class="big plain" id="playTrack" style="margin:0">Phát</button></div>
+  <hr>
+  <button type="button" class="big plain" id="editCloud">Đổi thông tin máy chủ</button>
+  <button type="button" class="big danger" id="erase">Xóa toàn bộ khuôn mặt</button>
+  <p id="about" style="margin-top:14px"></p>
+  <div id="adminNote" class="note" role="status" hidden></div>
+</details>
+</main>
+<div id="lost" hidden>Điện thoại đã rời Wi-Fi của robot. Hãy quét lại mã QR trên robot.</div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const PHOTOS = 3;
+let state = null;       // last /api/state
+let students = [];
+let step = '';
+let picked = null;      // chosen network
+let current = null;     // student id on the capture screen
+const skipped = new Set();
+let wantCloud = false;  // administrator is editing the server settings
+let connecting = false;
+let capturing = false;
+let outcome = null;     // {kind:'done'|'failed'|'lookalike', ...} shown until the next tap
+let misses = 0;
+
+const ERRORS = {
+  wrong_password: 'Mật khẩu Wi-Fi chưa đúng. Hãy xem lại chữ hoa, chữ thường rồi thử lại.',
+  not_found: 'Robot không thấy Wi-Fi này. Hãy đưa robot lại gần bộ phát Wi-Fi.',
+  join_failed: 'Chưa vào được Wi-Fi này. Hãy thử lại một lần nữa.',
+  no_internet: 'Đã vào Wi-Fi nhưng không có Internet nên chưa kiểm tra được máy chủ.',
+  cloud_rejected: 'Máy chủ không nhận robot này. Kiểm tra địa chỉ, mã robot và khóa bí mật.',
+  not_saved: 'Robot chưa lưu được. Hãy thử lại.',
+  invalid: 'Thông tin chưa đúng. Mật khẩu Wi-Fi có từ 8 ký tự trở lên.',
+  busy: 'Robot đang bận. Hãy đợi vài giây.',
+  no_wifi: 'Robot chưa có Wi-Fi. Hãy làm bước 1 trước.',
+  no_faces: 'Chưa có học sinh nào được chụp. Hãy làm bước 2 trước.',
+  unknown_student: 'Không tìm thấy học sinh này trong danh sách.',
+  audio_off: 'Giọng nói đang tắt.',
+  roster_too_large: 'File quá lớn. Hãy chọn đúng file class_roster.txt.',
+  roster_format: 'Sai mẫu. Mỗi dòng phải là: STT|Họ tên|Lớp.',
+  roster_invalid_id: 'STT phải là số từ 1 đến 50.',
+  roster_duplicate_id: 'STT bị trùng.',
+  roster_invalid_name: 'Họ tên trống, quá dài hoặc có ký tự lạ.',
+  roster_invalid_class: 'Tên lớp trống hoặc quá dài.',
+  roster_empty: 'File không có học sinh nào.',
+};
+const HINTS = {
+  no_face: 'Chưa thấy mặt. Em nhìn thẳng vào robot nhé.',
+  many_faces: 'Có nhiều khuôn mặt. Chỉ để một em đứng trước robot.',
+  too_far: 'Em đứng gần robot hơn một chút.',
+  camera: 'Camera đang khởi động lại…',
+  not_saved: 'Robot chưa lưu được ảnh. Hãy chụp lại.',
+};
+
+/* ---- talking to the robot ---- */
+async function call(path, body) {
+  const options = body === undefined ? {} : {
+    method: 'POST',
+    body: typeof body === 'string' ? body : new URLSearchParams(body).toString(),
+  };
+  options.signal = AbortSignal.timeout(15000);
+  const response = await fetch(path, options);
+  return response.json();
+}
+async function act(path, body, note) {
+  try {
+    const answer = await call(path, body);
+    if (!answer.ok && note) show(note, explain(answer), 'bad');
+    return answer.ok;
+  } catch (error) {
+    if (note) show(note, 'Robot chưa trả lời. Hãy thử lại.', 'bad');
+    return false;
+  }
+}
+function explain(answer) {
+  if (answer.error === 'roster_conflict') {
+    return 'STT ' + answer.line + ' đã chụp mặt nhưng danh sách mới đổi tên hoặc bỏ em này. ' +
+      'Hãy sửa lại danh sách, hoặc xóa khuôn mặt của em đó trước.';
+  }
+  const text = ERRORS[answer.error] || 'Robot báo lỗi: ' + answer.error;
+  return answer.error.startsWith('roster_') && answer.line ? 'Dòng ' + answer.line + ': ' + text : text;
+}
+function show(id, text, kind) {
+  const box = $(id);
+  box.hidden = !text;
+  box.textContent = text || '';
+  box.className = 'note ' + (kind || '');
+}
+
+/* ---- steps ---- */
+function go(next) {
+  step = next;
+  for (const name of ['wifi', 'faces', 'end']) $(name).hidden = name !== next;
+  if (next === 'wifi') openWifi(false);
+  if (next === 'faces') loadStudents();
+  if (next === 'end') drawEnd();
+  drawSteps();
+  window.scrollTo(0, 0);
+}
+function remaining() { return students.filter((s) => !s.photos); }
+function drawSteps() {
+  if (!state) return;
+  const done = {
+    wifi: state.online,
+    faces: state.students > 0 && state.enrolled >= state.students,
+    end: false,
+  };
+  document.querySelectorAll('nav button').forEach((button) => {
+    const name = button.dataset.go;
+    button.className = name === step ? 'here' : done[name] ? 'done' : '';
+    if (name === step) button.setAttribute('aria-current', 'step');
+    else button.removeAttribute('aria-current');
+  });
+}
+
+/* ---- step 1: Wi-Fi ---- */
+function openWifi(change) {
+  picked = null;
+  const settled = state.online && !change && !connecting && !wantCloud;
+  $('wifiNow').hidden = !settled;
+  $('wifiName').textContent = state.ssid;
+  $('wifiForm').hidden = true;
+  $('wifiPick').hidden = settled || connecting;
+  if (!settled && !connecting) scan();
+}
+async function scan() {
+  $('rescan').disabled = true;
+  $('nets').replaceChildren();
+  $('wifiLead').textContent = 'Đang tìm Wi-Fi… (khoảng 5 giây)';
+  let networks = [];
+  try { networks = (await call('/api/networks')).networks; } catch (error) { /* shown below */ }
+  $('rescan').disabled = false;
+  $('wifiLead').textContent = networks.length ? 'Bấm vào tên Wi-Fi của trường.'
+    : 'Chưa tìm thấy Wi-Fi nào. Hãy bấm Tìm lại.';
+  for (const network of networks) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'net';
+    const name = document.createElement('span');
+    name.textContent = network.ssid;
+    const strength = document.createElement('small');
+    strength.textContent = network.rssi > -65 ? 'Mạnh' : network.rssi > -78 ? 'Vừa' : 'Yếu';
+    button.append(name, strength);
+    button.onclick = () => pickNetwork(network);
+    $('nets').append(button);
+  }
+}
+function pickNetwork(network) {
+  picked = network;
+  show('wifiNote', '');
+  $('pickedName').textContent = network.ssid;
+  $('passwordBox').hidden = network.open;
+  $('password').value = '';
+  $('cloudBox').hidden = state.configured && !wantCloud;
+  $('wifiPick').hidden = true;
+  $('wifiForm').hidden = false;
+  if (!network.open) $('password').focus();
+}
+$('wifiForm').onsubmit = async (event) => {
+  event.preventDefault();
+  const form = { ssid: picked.ssid, password: $('password').value };
+  if (!$('cloudBox').hidden) {
+    form.url = $('url').value.trim();
+    form.device = $('device').value.trim();
+    form.secret = $('secret').value;
+  }
+  if (await act('/api/connect', form, 'wifiNote')) {
+    connecting = true;
+    $('wifiForm').hidden = true;
+    drawConnecting('joining');
+  }
+};
+function drawConnecting(code) {
+  if (code === 'joining') {
+    show('wifiNote', 'Robot đang vào Wi-Fi ' + (picked ? picked.ssid : '') + '… Điện thoại có thể mất kết nối vài giây.', 'busy');
+  } else if (code === 'checking') {
+    show('wifiNote', 'Đã vào Wi-Fi. Đang kiểm tra Internet…', 'busy');
+  } else if (code === 'saved' || code === 'saved_no_internet') {
+    connecting = false;
+    wantCloud = false;
+    show('wifiNote', '');
+    go('faces');
+    if (code === 'saved_no_internet') {
+      outcome = { kind: 'note', text: 'Đã lưu Wi-Fi, nhưng hiện chưa có Internet. Robot vẫn điểm danh và sẽ gửi sau.' };
+    }
+  } else if (code !== 'idle') {
+    connecting = false;
+    $('wifiForm').hidden = !picked;
+    $('wifiPick').hidden = !!picked;
+    show('wifiNote', ERRORS[code] || code, 'bad');
+  }
+}
+$('wifiNext').onclick = () => go('faces');
+$('wifiChange').onclick = () => openWifi(true);
+$('rescan').onclick = scan;
+$('backToNets').onclick = () => { show('wifiNote', ''); openWifi(true); };
+
+/* ---- step 2: faces ---- */
+async function loadStudents() {
+  try { students = (await call('/api/students')).students; } catch (error) { return; }
+  if (current === null) current = nextStudent(0);
+  drawFaces();
+}
+function nextStudent(after) {
+  const open = remaining().filter((s) => !skipped.has(s.id));
+  const next = open.find((s) => s.id > after) || open[0];
+  return next ? next.id : null;
+}
+function student(id) { return students.find((s) => s.id === id); }
+function drawFaces() {
+  const enrolled = students.length - remaining().length;
+  const now = student(current);
+  $('progress').textContent = 'Đã chụp ' + enrolled + ' / ' + students.length + ' em';
+  $('listBox').hidden = students.length === 0;
+  if (students.length === 0) {
+    $('name').textContent = 'Chưa có danh sách lớp';
+    $('detail').textContent = '';
+    stage('Người lắp đặt nạp danh sách ở phần cuối trang.');
+    buttons([]);
+  } else if (!now) {
+    $('name').textContent = remaining().length ? 'Còn ' + remaining().length + ' em vắng' : 'Đã chụp đủ cả lớp';
+    $('detail').textContent = '';
+    stage(remaining().length ? 'Các em vắng có thể chụp sau.' : 'Cô sang bước 3 để robot bắt đầu làm việc.');
+    buttons([['Sang bước 3', () => go('end')]]);
+  } else {
+    $('name').textContent = now.name;
+    $('detail').textContent = 'STT ' + now.id + ' · Lớp ' + now.class;
+    drawCapture(now);
+  }
+  const list = $('list');
+  list.replaceChildren(...students.map((s) => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = (s.photos ? 'done ' : '') + (s.id === current ? 'now' : '');
+    button.disabled = capturing;
+    const mark = document.createElement('span');
+    mark.className = 'mark';
+    mark.textContent = s.photos ? '✓' : skipped.has(s.id) ? '–' : '';
+    const name = document.createElement('span');
+    name.textContent = s.id + '. ' + s.name + (skipped.has(s.id) && !s.photos ? ' (vắng)' : '');
+    button.append(mark, name);
+    button.onclick = () => { current = s.id; outcome = null; drawFaces(); window.scrollTo(0, 0); };
+    item.append(button);
+    return item;
+  }));
+  drawSteps();
+}
+function drawCapture(now) {
+  if (capturing) return; /* drawn by onState */
+  if (outcome && outcome.kind === 'failed') {
+    stage(outcome.text);
+    buttons([['Chụp lại', () => capture(now.id)], ['Bỏ qua em này', skip, 'plain']]);
+  } else if (outcome && outcome.kind === 'lookalike') {
+    const other = student(outcome.other);
+    stage('Khuôn mặt này rất giống ' + (other ? other.name : 'STT ' + outcome.other) +
+      '. Đây có đúng là ' + now.name + ' không?');
+    buttons([['Chưa đúng, chụp lại', () => capture(now.id)],
+      ['Đúng là ' + now.name, () => capture(now.id, true), 'plain']]);
+  } else {
+    const lead = outcome ? outcome.text + ' ' : '';
+    stage(lead + (now.photos ? 'Em này đã chụp rồi.' : 'Mời em đứng trước robot, cách khoảng một cánh tay.'));
+    buttons([[now.photos ? 'Chụp lại em này' : 'Chụp em này', () => capture(now.id)],
+      now.photos ? ['Sang em tiếp theo', advance, 'plain'] : ['Em vắng, bỏ qua', skip, 'plain']]);
+  }
+}
+function stage(text, count, photos) {
+  $('say').textContent = text;
+  $('count').hidden = !count;
+  $('count').textContent = count || '';
+  $('dots').hidden = photos === undefined;
+  document.querySelectorAll('#dots i').forEach((dot, i) => dot.classList.toggle('on', i < photos));
+}
+function buttons(items) {
+  $('buttons').replaceChildren(...items.map(([text, action, kind]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'big ' + (kind || '');
+    button.textContent = text;
+    button.onclick = action;
+    return button;
+  }));
+}
+async function capture(id, force) {
+  outcome = null;
+  if (!await act('/api/capture', { id, force: force ? 1 : 0 })) {
+    outcome = { kind: 'failed', text: 'Robot chưa trả lời. Hãy thử lại.' };
+    drawFaces();
+    return;
+  }
+  capturing = true;
+  stage('Em nhìn vào robot nhé!', 3);
+  buttons([['Dừng', stopCapture, 'plain']]);
+  poll();
+}
+async function stopCapture() {
+  await act('/api/capture', { id: 0 });
+  capturing = false;
+  drawFaces();
+}
+function skip() { skipped.add(current); advance(); }
+function advance() { outcome = null; current = nextStudent(current); drawFaces(); }
+async function onCapture(c) {
+  if (c.id !== current) return;
+  if (c.state === 'countdown') {
+    stage('Em nhìn vào robot nhé!', c.countdown || 1);
+  } else if (c.state === 'taking') {
+    stage(HINTS[c.hint] || 'Giữ yên một chút…', 0, c.photos);
+  } else {
+    capturing = false;
+    if (c.state === 'done') {
+      const name = student(current).name;
+      skipped.delete(current);
+      student(current).photos = c.photos;
+      current = nextStudent(current);
+      outcome = { kind: 'note', text: '✓ Đã chụp xong ' + name + '.' };
+      if (current === null) outcome = null;
+    } else if (c.state === 'lookalike') {
+      outcome = { kind: 'lookalike', other: c.lookalike };
+    } else if (c.state === 'failed') {
+      outcome = { kind: 'failed', text: HINTS[c.hint] || 'Chưa chụp được. Hãy thử lại.' };
+    }
+    drawFaces();
+  }
+}
+
+/* ---- step 3 ---- */
+function drawEnd() {
+  const missing = state.students - state.enrolled;
+  $('endTitle').textContent = state.enrolled ? 'Robot đã sẵn sàng' : 'Chưa chụp em nào';
+  const lines = ['Đã chụp ' + state.enrolled + ' / ' + state.students + ' em.'];
+  if (missing > 0 && state.enrolled) {
+    lines.push('Khi các em vắng đi học lại, giữ nút BOOT trên robot 3 giây rồi quét mã QR để chụp bù.');
+  }
+  if (!state.online) lines.push('Robot chưa có Wi-Fi: vẫn điểm danh được và sẽ gửi danh sách khi có mạng.');
+  $('endText').textContent = lines.join(' ');
+  $('finish').disabled = !state.enrolled;
+}
+$('finish').onclick = async () => {
+  if (await act('/api/finish', {}, 'endNote')) {
+    $('finish').hidden = true;
+    show('endNote', 'Xong! Robot bắt đầu điểm danh. Cô có thể đóng trang này.', 'ok');
+    $('endTitle').textContent = 'Cảm ơn cô!';
+    finished = true;
+  }
+};
+let finished = false;
+
+/* ---- administrator ---- */
+$('sendRoster').onclick = async () => {
+  const file = $('roster').files[0];
+  if (!file) { show('adminNote', 'Hãy chọn file class_roster.txt trước.', 'bad'); return; }
+  if (await act('/api/roster', await file.text(), 'adminNote')) {
+    show('adminNote', 'Đã nạp danh sách lớp.', 'ok');
+    current = null;
+    skipped.clear();
+    await refresh();
+    go('faces');
+  }
+};
+$('sound').onchange = () => act('/api/audio', { enabled: $('sound').checked ? 1 : 0 }, 'adminNote');
+$('playTrack').onclick = () => {
+  const id = Number($('track').value);
+  if (id >= 1 && id <= 50) act('/api/audio', { track: 1000 + id }, 'adminNote');
+  else show('adminNote', 'STT phải từ 1 đến 50.', 'bad');
+};
+$('editCloud').onclick = () => { wantCloud = true; go('wifi'); };
+$('erase').onclick = async () => {
+  const typed = prompt('Xóa khuôn mặt của cả lớp? Danh sách lớp vẫn giữ. Gõ XOA để xác nhận:');
+  if (typed === null) return;
+  if (await act('/api/erase', { confirm: typed.trim().toUpperCase() }, 'adminNote')) {
+    show('adminNote', 'Đã xóa toàn bộ khuôn mặt.', 'ok');
+    current = null;
+    skipped.clear();
+    await refresh();
+    go('faces');
+  }
+};
+
+/* ---- staying in step with the robot ---- */
+async function refresh() {
+  try {
+    state = await call('/api/state');
+    misses = 0;
+  } catch (error) {
+    misses++;
+  }
+  $('lost').hidden = misses < 4 || finished;
+  return misses === 0;
+}
+let timer = 0;
+async function poll() {
+  clearTimeout(timer);
+  if (finished) return;
+  if (await refresh()) {
+    $('about').textContent = 'Robot ' + (state.device || '(chưa có mã)') + ' · phiên bản ' +
+      state.version + ' · loa ' + (state.speaker ? 'có trả lời' : 'chưa trả lời');
+    if (document.activeElement !== $('sound')) $('sound').checked = state.audio;
+    if (connecting) drawConnecting(state.connect);
+    if (capturing) await onCapture(state.capture);
+    if (step === 'end') drawEnd();
+    drawSteps();
+  }
+  timer = setTimeout(poll, capturing ? 400 : connecting ? 1000 : 4000);
+}
+document.querySelectorAll('nav button').forEach((button) => {
+  button.onclick = () => { if (state && !capturing && !connecting) go(button.dataset.go); };
+});
+(async () => {
+  while (!await refresh()) await new Promise((resolve) => setTimeout(resolve, 1000));
+  connecting = state.connect === 'joining' || state.connect === 'checking';
+  go(!state.online || connecting ? 'wifi' : state.enrolled < state.students || !state.students ? 'faces' : 'end');
+  poll();
+})();
+</script>
+</body>
+</html>

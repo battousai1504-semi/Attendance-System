@@ -48,30 +48,24 @@ void test_roster(void)
     CHECK_INT(parse("# comment only\n", &line), ROSTER_ERR_EMPTY);
     CHECK_STR(roster_error_code(ROSTER_ERR_DUPLICATE), "roster_duplicate_id");
 
-    /* Store: missing, replace, reload, rejected replace keeps the old list. */
+    /* Store: missing, save, reload, interrupted replace. */
     const char *dir = test_temp_dir();
     roster_t roster;
     CHECK_INT(roster_load(dir, &roster), ESP_ERR_NOT_FOUND);
-    roster_error_t parse_error;
-    CHECK_INT(roster_replace(dir, text, strlen(text), &roster, &parse_error, &line), ESP_OK);
-    CHECK_INT(roster.count, 3);
+    CHECK_INT(parse(text, &line), ROSTER_OK);
+    CHECK_INT(roster_save(dir, &s_roster), ESP_OK);
     CHECK_INT(roster_load(dir, &roster), ESP_OK);
     CHECK_INT(roster.count, 3);
-    const char *bad = "1|A|5A1\n1|B|5A1\n";
-    CHECK_INT(roster_replace(dir, bad, strlen(bad), &roster, &parse_error, &line),
-              ESP_ERR_INVALID_ARG);
-    CHECK_INT(parse_error, ROSTER_ERR_DUPLICATE);
-    CHECK_INT(roster_load(dir, &roster), ESP_OK);
-    CHECK_INT(roster.count, 3);
-
-    /* Interrupted replace: only the synced temporary copy exists. */
     char path[256], temp[256];
     snprintf(path, sizeof(path), "%s/class_roster.txt", dir);
     snprintf(temp, sizeof(temp), "%s/class_roster.tmp", dir);
     CHECK_INT(rename(path, temp), 0);
     CHECK_INT(roster_load(dir, &roster), ESP_OK);
     CHECK_INT(roster.count, 3);
-    FILE *file = fopen(path, "r");
-    CHECK(file != NULL);
-    if (file != NULL) fclose(file);
+
+    const student_t late = {.id = 2, .name = "Trùng", .class_name = "5A1"};
+    CHECK(!roster_add(&roster, &late));
+    const student_t fresh = {.id = 4, .name = "Mới", .class_name = "5A1"};
+    CHECK(roster_add(&roster, &fresh));
+    CHECK_STR(roster.entries[3].name, "Mới");
 }

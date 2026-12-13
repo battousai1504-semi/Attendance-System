@@ -1,5 +1,6 @@
+#include <algorithm>
+#include <cstring>
 #include <list>
-#include <vector>
 
 #include "esp_camera.h"
 #include "esp_heap_caps.h"
@@ -13,11 +14,10 @@
 #include "vision/face_engine.h"
 
 static const char *TAG = "face";
-static constexpr float MATCH_THRESHOLD = 0.46f;
 static constexpr int CAPTURE_ATTEMPTS = 3;
 
 static HumanFaceDetect *s_detector;
-static HumanFaceRecognizer *s_recognizer;
+static HumanFaceFeat *s_features;
 static uint8_t *s_pixels; /* RGB565 scratch, grown once to the frame size */
 static size_t s_pixels_size;
 
@@ -90,68 +90,33 @@ private:
 
 } // namespace
 
-extern "C" esp_err_t face_engine_start(const char *data_dir)
+extern "C" esp_err_t face_engine_start(void)
 {
-    if (s_recognizer != nullptr) return ESP_ERR_INVALID_STATE;
+    if (s_features != nullptr) return ESP_ERR_INVALID_STATE;
     s_detector = new HumanFaceDetect(HumanFaceDetect::MSRMNP_S8_V1, false);
-    s_recognizer = new HumanFaceRecognizer(data_dir, HumanFaceFeat::MFN_S8_V1, false);
-    s_recognizer->set_threshold(MATCH_THRESHOLD);
-    ESP_LOGI(TAG, "Ready: %d enrolled faces, threshold %.2f",
-             s_recognizer->get_num_feats(), MATCH_THRESHOLD);
+    s_features = new HumanFaceFeat(HumanFaceFeat::MFN_S8_V1, false);
+    if (s_features->get_feat_len() != FACE_EMBEDDING_SIZE) {
+        ESP_LOGE(TAG, "Model produces %d values, face store expects %d",
+                 s_features->get_feat_len(), FACE_EMBEDDING_SIZE);
+        return ESP_ERR_INVALID_SIZE;
+    }
+    ESP_LOGI(TAG, "Ready");
     return ESP_OK;
 }
 
-extern "C" face_result_t face_engine_recognize(void)
+extern "C" face_look_t face_engine_look(float embedding[FACE_EMBEDDING_SIZE])
 {
-    face_result_t result = {FACE_CAMERA_ERROR, 0, 0};
     Frame frame;
-    if (s_recognizer == nullptr || !frame.capture()) return result;
+    if (s_features == nullptr || !frame.capture()) return {.faces = -1, .face_width = 0};
     const dl::image::img_t image = frame.image();
-    std::list<dl::detect::result_t> faces = s_detector->run(image);
-    if (faces.empty()) {
-        result.state = FACE_NONE;
-        return result;
-    }
-    const std::vector<dl::recognition::result_t> matches = s_recognizer->recognize(image, faces);
-    if (matches.empty()) {
-        result.state = FACE_UNKNOWN;
-        return result;
-    }
-    result.state = FACE_MATCH;
-    result.face_id = matches[0].id;
-    result.similarity_milli = (int)(matches[0].similarity * 1000.0f);
-    return result;
-}
-
-extern "C" face_result_t face_engine_enroll(void)
-{
-    face_result_t result = {FACE_CAMERA_ERROR, 0, 0};
-    Frame frame;
-    if (s_recognizer == nullptr || !frame.capture()) return result;
-    const dl::image::img_t image = frame.image();
-    std::list<dl::detect::result_t> faces = s_detector->run(image);
-    if (faces.empty()) {
-        result.state = FACE_NONE;
-    } else if (faces.size() > 1) {
-        result.state = FACE_MULTIPLE;
-    } else if (s_recognizer->enroll(image, faces) == ESP_OK) {
-        result.state = FACE_ENROLLED;
-        result.face_id = s_recognizer->get_num_feats();
-    }
-    return result;
-}
-
-extern "C" int face_engine_count(void)
-{
-    return s_recognizer == nullptr ? 0 : s_recognizer->get_num_feats();
-}
-
-extern "C" esp_err_t face_engine_remove_last(void)
-{
-    return s_recognizer == nullptr ? ESP_ERR_INVALID_STATE : s_recognizer->delete_last_feat();
-}
-
-extern "C" esp_err_t face_engine_clear(void)
-{
-    return s_recognizer == nullptr ? ESP_ERR_INVALID_STATE : s_recognizer->clear_all_feats();
+    const std::list<dl::detect::result_t> &faces = s_detector->run(image);
+    if (faces.empty()) return {.faces = 0, .face_width = 0};
+    const auto nearest = std::max_element(
+        faces.begin(), faces.end(),
+        [](const dl::detect::result_t &a, const dl::detect::result_t &b) {
+            return a.box_area() < b.box_area();
+        });
+    dl::TensorBase *features = s_features->run(image, nearest->keypoint);
+    std::memcpy(embedding, features->data, FACE_EMBEDDING_SIZE * sizeof(float));
+    return {.faces = (int)faces.size(), .face_width = nearest->box[2] - nearest->box[0]};
 }

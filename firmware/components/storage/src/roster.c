@@ -10,10 +10,10 @@
 
 static int compare_entries(const void *left, const void *right)
 {
-    return (int)((const roster_entry_t *)left)->id - (int)((const roster_entry_t *)right)->id;
+    return (int)((const student_t *)left)->id - (int)((const student_t *)right)->id;
 }
 
-static roster_error_t parse_line(const char *start, const char *end, roster_entry_t *entry)
+static roster_error_t parse_line(const char *start, const char *end, student_t *entry)
 {
     const char *first = memchr(start, '|', (size_t)(end - start));
     if (first == NULL) return ROSTER_ERR_FORMAT;
@@ -28,7 +28,7 @@ static roster_error_t parse_line(const char *start, const char *end, roster_entr
     }
     char *id_end = NULL;
     const long id = strtol(id_text, &id_end, 10);
-    if (*id_end != '\0' || id < 1 || id > IDENTITY_MAX) return ROSTER_ERR_ID;
+    if (*id_end != '\0' || id < 1 || id > STUDENT_ID_MAX) return ROSTER_ERR_ID;
     entry->id = (uint16_t)id;
     if (!text_copy_trimmed(first + 1, second, entry->name, sizeof(entry->name)) ||
         !text_is_record_field(entry->name)) {
@@ -51,7 +51,7 @@ roster_error_t roster_parse(const char *text, size_t length, roster_t *out, size
     const char *cursor = text;
     const char *limit = text + length;
     if (length >= 3 && memcmp(text, "\xef\xbb\xbf", 3) == 0) cursor += 3; /* UTF-8 BOM */
-    bool seen[IDENTITY_MAX + 1] = {false};
+    bool seen[STUDENT_ID_MAX + 1] = {false};
     size_t line = 0;
     while (cursor < limit) {
         line++;
@@ -62,7 +62,7 @@ roster_error_t roster_parse(const char *text, size_t length, roster_t *out, size
         const char *first = cursor;
         while (first < content_end && (*first == ' ' || *first == '\t')) first++;
         if (first < content_end && *first != '#') {
-            roster_entry_t entry;
+            student_t entry;
             memset(&entry, 0, sizeof(entry));
             roster_error_t error = parse_line(cursor, content_end, &entry);
             if (error == ROSTER_OK && seen[entry.id]) error = ROSTER_ERR_DUPLICATE;
@@ -87,8 +87,8 @@ size_t roster_serialize(const roster_t *roster, char *out, size_t out_size)
     if (out != NULL && out_size > 0) out[0] = '\0';
     if (roster == NULL) return 0;
     for (uint16_t i = 0; i < roster->count; i++) {
-        const roster_entry_t *entry = &roster->entries[i];
-        char line[16 + IDENTITY_NAME_SIZE + IDENTITY_CLASS_SIZE];
+        const student_t *entry = &roster->entries[i];
+        char line[16 + STUDENT_NAME_SIZE + STUDENT_CLASS_SIZE];
         const int written = snprintf(line, sizeof(line), "%u|%s|%s\n",
                                      (unsigned)entry->id, entry->name, entry->class_name);
         if (written < 0) return 0;
@@ -100,13 +100,24 @@ size_t roster_serialize(const roster_t *roster, char *out, size_t out_size)
     return needed;
 }
 
-const roster_entry_t *roster_find(const roster_t *roster, uint16_t id)
+const student_t *roster_find(const roster_t *roster, uint16_t id)
 {
     if (roster == NULL) return NULL;
     for (uint16_t i = 0; i < roster->count; i++) {
         if (roster->entries[i].id == id) return &roster->entries[i];
     }
     return NULL;
+}
+
+bool roster_add(roster_t *roster, const student_t *student)
+{
+    if (!student_id_valid(student->id) || roster->count >= STUDENT_ID_MAX ||
+        roster_find(roster, student->id) != NULL) {
+        return false;
+    }
+    roster->entries[roster->count++] = *student;
+    qsort(roster->entries, roster->count, sizeof(roster->entries[0]), compare_entries);
+    return true;
 }
 
 const char *roster_error_code(roster_error_t error)
@@ -156,43 +167,19 @@ esp_err_t roster_load(const char *dir, roster_t *out)
     return error;
 }
 
-esp_err_t roster_replace(const char *dir, const char *text, size_t length,
-                         roster_t *out, roster_error_t *parse_error, size_t *error_line)
+esp_err_t roster_save(const char *dir, const roster_t *roster)
 {
-    if (parse_error != NULL) *parse_error = ROSTER_OK;
-    if (dir == NULL || text == NULL || out == NULL) return ESP_ERR_INVALID_ARG;
-    if (length > ROSTER_MAX_BYTES) return ESP_ERR_INVALID_SIZE;
-
-    roster_t *candidate = malloc(sizeof(*candidate));
-    char *canonical = malloc(ROSTER_MAX_BYTES + 1);
-    esp_err_t error = ESP_OK;
-    if (candidate == NULL || canonical == NULL) {
-        error = ESP_ERR_NO_MEM;
-        goto done;
-    }
-    const roster_error_t parsed = roster_parse(text, length, candidate, error_line);
-    if (parsed != ROSTER_OK) {
-        if (parse_error != NULL) *parse_error = parsed;
-        error = ESP_ERR_INVALID_ARG;
-        goto done;
-    }
-    const size_t canonical_length = roster_serialize(candidate, canonical, ROSTER_MAX_BYTES + 1);
-    if (canonical_length > ROSTER_MAX_BYTES) {
-        error = ESP_ERR_INVALID_SIZE;
-        goto done;
-    }
+    if (dir == NULL || roster == NULL) return ESP_ERR_INVALID_ARG;
+    char *text = malloc(ROSTER_MAX_BYTES + 1);
+    if (text == NULL) return ESP_ERR_NO_MEM;
+    const size_t length = roster_serialize(roster, text, ROSTER_MAX_BYTES + 1);
     char path[FILE_PATH_MAX], temp[FILE_PATH_MAX];
     file_join(path, dir, "class_roster.txt");
     file_join(temp, dir, "class_roster.tmp");
-    error = file_write_synced(temp, canonical, canonical_length);
-    if (error == ESP_OK) {
-        remove(path);
-        if (rename(temp, path) != 0) error = ESP_FAIL;
-    }
-    if (error == ESP_OK) *out = *candidate;
-
-done:
-    free(candidate);
-    free(canonical);
-    return error;
+    esp_err_t error = length > ROSTER_MAX_BYTES ? ESP_ERR_INVALID_SIZE
+                                                : file_write_synced(temp, text, length);
+    free(text);
+    if (error != ESP_OK) return error;
+    remove(path);
+    return rename(temp, path) == 0 ? ESP_OK : ESP_FAIL;
 }

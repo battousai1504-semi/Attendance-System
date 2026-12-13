@@ -11,7 +11,9 @@ add_executable(host_tests
     support.c
     test_platform.c
     test_config.c
-    test_identity.c
+    test_settings.c
+    test_faces.c
+    test_setup.c
     test_roster.c
     test_outbox.c
     test_history.c
@@ -19,6 +21,7 @@ add_executable(host_tests
     test_protocol.c
     test_audio.c
     test_manifest.c
+    test_captive_dns.c
     ${COMPONENTS}/attendance/src/attendance.c
     ${COMPONENTS}/audio/src/audio_policy.c
     ${COMPONENTS}/audio/src/dfplayer_protocol.c
@@ -30,7 +33,12 @@ add_executable(host_tests
     ${COMPONENTS}/storage/src/config.c
     ${COMPONENTS}/storage/src/file_util.c
     ${COMPONENTS}/storage/src/history.c
-    ${COMPONENTS}/storage/src/identity.c
+    ${COMPONENTS}/storage/src/face_db.c
+    ${COMPONENTS}/storage/src/v3_import.c
+    ${COMPONENTS}/portal/src/captive_dns_reply.c
+    ${COMPONENTS}/setup/src/capture.c
+    ${COMPONENTS}/setup/src/classroom.c
+    ${COMPONENTS}/setup/src/setup_policy.c
     ${COMPONENTS}/storage/src/outbox.c
     ${COMPONENTS}/storage/src/roster.c
     ${COMPONENTS}/storage/src/settings.c
@@ -43,6 +51,8 @@ target_include_directories(host_tests PRIVATE
     ${COMPONENTS}/net/include
     ${COMPONENTS}/ota/include
     ${COMPONENTS}/platform/include
+    ${COMPONENTS}/portal/include
+    ${COMPONENTS}/setup/include
     ${COMPONENTS}/storage/include
 )
 target_compile_definitions(host_tests PRIVATE
@@ -51,6 +61,8 @@ target_compile_definitions(host_tests PRIVATE
 )
 target_compile_options(host_tests PRIVATE -Wall -Wextra -Werror -fsanitize=address,undefined)
 target_link_options(host_tests PRIVATE -fsanitize=address,undefined)
+
+target_link_libraries(host_tests PRIVATE m pthread)
 
 enable_testing()
 add_test(NAME host_tests COMMAND host_tests)

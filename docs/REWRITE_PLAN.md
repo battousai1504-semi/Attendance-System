@@ -27,11 +27,11 @@ and writes these formats unchanged:
 |---|---|---|
 | Partition table | flash | `nvs 0x9000`, `ota_0/ota_1 6 MB`, `faces` SPIFFS 2 MB, `otadata` |
 | Runtime config | NVS `device_cfg` | A/B `device_config_record_t` (magic `0x43445032`, schema 1, CRC32) |
-| Face ↔ student map | NVS `student_db`, key `s%03u` | `name\|class\|student_id` (legacy `name\|class` ⇒ id = face id) |
+| Face ↔ student map | NVS `student_db`, key `s%03u` | read once and imported; v4 keeps the STT inside `faces.db` |
 | Enrollment done flag | NVS `student_db/enroll_done` | `u8` |
 | Maintenance request | NVS `maintenance/enroll_once` | `u8` |
 | Audio settings | NVS `audio_cfg/settings` | `audio_config_record_t` magic `0x41554433` |
-| Face embeddings | SPIFFS `/spiffs` | ESP-DL `DataBase` file (vendored component unchanged) |
+| Face embeddings | SPIFFS file opened as `/spiffs` | ESP-DL `DataBase` file, imported on the first v4 boot into `/spiffs/faces.db` (embedding + STT, CRC per record). The v3 copy stays until all faces are erased, so going back to v3 still works; faces added or removed in v4 are not visible to v3 |
 | Upload outbox | `/spiffs/upload_outbox.bin` | magic `0x4154544E`, v2 records with CRC32 (v1 readable) |
 | Local history | `/spiffs/attendance.csv` (+`.previous.csv`) | `event_id,timestamp,student_id,method` |
 | Class roster | `/spiffs/class_roster.txt` | `STT\|name\|class` per line |
@@ -53,7 +53,8 @@ firmware/                      ESP-IDF 6.0.2 project
     vision/                    camera + face engine wrapper
     audio/                     DFPlayer protocol + feedback queue
     net/                       Wi-Fi station, SNTP, cloud client, heartbeat
-    portal/                    SoftAP, captive DNS, HTTP API, embedded setup pages
+    setup/                     class list + faces, hands-free capture, when the setup page opens  (pure logic)
+    portal/                    SoftAP, captive DNS, HTTP API, embedded setup page
     ota/                       manifest check, HTTPS OTA, boot health gate
     human_face_recognition/    vendored ESP-DL component (unchanged)
   test/host/                   host build (CMake, ASan/UBSan, no external deps) of every pure module and file store
@@ -109,6 +110,12 @@ Vietnamese for everything a teacher sees.
 3. **Setup portal** — captive portal, QR, one-pass wizard, auto-capture,
    Wi-Fi-loss fallback, spoken status. *Exit:* a first-time setup on a
    phone needs no typed address and no restart.
+   Code complete: 475 host checks, and the page is walked through in a real
+   browser against a simulated robot. On-board check pending.
+   Two ESP-DL defects led to our own face store: with several faces in view
+   it recognised the *smallest* one, and a match returned a list position,
+   so deleting anyone but the last student shifted the others' names.
+   New voice lines to record: tracks 7-10 in `docs/voice-lines.md`.
 4. **Backend + dashboard** — module split, simplified teacher page,
    remembered login, email summary. *Exit:* same Sheet, all backend tests
    ported, deployed on staging.

@@ -10,6 +10,8 @@ _Static_assert(sizeof(audio_settings_record_t) == 12, "audio settings layout cha
 #define AUDIO_KEY       "settings"
 #define SETUP_NAMESPACE "maintenance"
 #define SETUP_KEY       "enroll_once"
+#define DONE_NAMESPACE  "student_db"
+#define DONE_KEY        "enroll_done"
 
 static uint32_t audio_checksum(const audio_settings_record_t *record)
 {
@@ -77,4 +79,17 @@ esp_err_t setup_request_clear(const kv_t *kv)
 {
     if (kv == NULL) return ESP_ERR_INVALID_ARG;
     return kv->erase_key(kv->context, SETUP_NAMESPACE, SETUP_KEY);
+}
+
+bool setup_is_complete(const kv_t *kv)
+{
+    uint8_t value = 0;
+    return kv != NULL &&
+           kv->get_u8(kv->context, DONE_NAMESPACE, DONE_KEY, &value) == ESP_OK && value == 1;
+}
+
+esp_err_t setup_set_complete(const kv_t *kv, bool complete)
+{
+    if (kv == NULL) return ESP_ERR_INVALID_ARG;
+    return kv->set_u8(kv->context, DONE_NAMESPACE, DONE_KEY, complete ? 1 : 0);
 }

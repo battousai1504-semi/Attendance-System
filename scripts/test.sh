@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs every automated test that needs no hardware.
-#   scripts/test.sh            v4 host tests + v3 legacy suites
-#   scripts/test.sh --v4-only  v4 host tests only
+#   scripts/test.sh            v4 host and page tests + v3 legacy suites
+#   scripts/test.sh --v4-only  v4 tests only
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -12,6 +12,9 @@ mkdir -p "${build}/tmp"
 cmake -S "${repo}/firmware/test/host" -B "${build}" -DCMAKE_BUILD_TYPE=Debug >/dev/null
 cmake --build "${build}" --parallel >/dev/null
 TEST_TMPDIR="${build}/tmp" "${build}/host_tests"
+
+echo "== v4 setup page in a real browser"
+node "${repo}/firmware/test/page/test_page.mjs"
 
 if [[ "${1:-}" == "--v4-only" ]]; then
     exit 0

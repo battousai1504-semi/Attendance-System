@@ -3,9 +3,11 @@
 /* Background task that drains the upload outbox and sends a heartbeat every
  * minute. Runs on core 1 so slow TLS never starves the camera on core 0. */
 
+#include <stdbool.h>
 #include <stddef.h>
 
 #include "esp_err.h"
+#include "storage/config.h"
 #include "storage/outbox.h"
 
 typedef struct {
@@ -23,6 +25,10 @@ esp_err_t uploader_start(const uploader_config_t *config);
 esp_err_t uploader_stage(void *context, const outbox_event_t *event);
 
 int uploader_pending(void);
+
+/* Sends one authenticated heartbeat with other settings, to check them
+ * before they are saved. */
+bool uploader_probe(const config_values_t *config, const char *firmware_version);
 
 /* Authenticated OTA manifest JSON for the ota component. */
 esp_err_t uploader_fetch_ota_manifest(char *out, size_t out_size);

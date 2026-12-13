@@ -16,7 +16,12 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Run host and backend tests
+      - name: Use a Node version with WebSocket (browser test)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run host, page and backend tests
         run: bash scripts/test.sh
 
   firmware:

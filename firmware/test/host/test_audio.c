@@ -45,14 +45,14 @@ void test_audio(void)
     CHECK(audio_policy_allow(&policy, SOUND_ERROR, 30000));
     CHECK(!audio_policy_allow(&policy, SOUND_ERROR, 39999));
     CHECK(!audio_policy_allow(&policy, (sound_t)0, 50000));
-    CHECK(!audio_policy_allow(&policy, (sound_t)7, 50000));
+    CHECK(!audio_policy_allow(&policy, (sound_t)11, 50000));
 
     CHECK(audio_is_playable_track(1));
-    CHECK(audio_is_playable_track(6));
+    CHECK(audio_is_playable_track(10));
     CHECK(audio_is_playable_track(1001));
     CHECK(audio_is_playable_track(1050));
     CHECK(!audio_is_playable_track(0));
-    CHECK(!audio_is_playable_track(7));
+    CHECK(!audio_is_playable_track(11));
     CHECK(!audio_is_playable_track(1000));
     CHECK(!audio_is_playable_track(1051));
 }
