@@ -9,11 +9,6 @@ void clock_init_timezone(void)
     tzset();
 }
 
-time_t clock_wall_now(void)
-{
-    return time(NULL);
-}
-
 bool clock_wall_valid(void)
 {
     const time_t now = clock_wall_now();

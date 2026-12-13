@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "esp_err.h"
 #include "storage/kv.h"
@@ -55,3 +56,5 @@ void kv_fake_corrupt_next_blob(void);
 
 /* Monotonic clock fake used by platform/clock.h consumers. */
 void test_set_monotonic(long long seconds);
+/* Wall clock fake; 0 means NTP has not set it yet. */
+void test_set_wall(time_t epoch);

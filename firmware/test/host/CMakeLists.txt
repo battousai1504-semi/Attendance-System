@@ -15,6 +15,15 @@ add_executable(host_tests
     test_roster.c
     test_outbox.c
     test_history.c
+    test_attendance.c
+    test_protocol.c
+    test_audio.c
+    test_manifest.c
+    ${COMPONENTS}/attendance/src/attendance.c
+    ${COMPONENTS}/audio/src/audio_policy.c
+    ${COMPONENTS}/audio/src/dfplayer_protocol.c
+    ${COMPONENTS}/net/src/protocol.c
+    ${COMPONENTS}/ota/src/manifest.c
     ${COMPONENTS}/platform/src/clock.c
     ${COMPONENTS}/platform/src/crc32.c
     ${COMPONENTS}/platform/src/text.c
@@ -29,6 +38,10 @@ add_executable(host_tests
 target_include_directories(host_tests PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}
     ${CMAKE_CURRENT_LIST_DIR}/stubs
+    ${COMPONENTS}/attendance/include
+    ${COMPONENTS}/audio/include
+    ${COMPONENTS}/net/include
+    ${COMPONENTS}/ota/include
     ${COMPONENTS}/platform/include
     ${COMPONENTS}/storage/include
 )

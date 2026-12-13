@@ -9,6 +9,10 @@ void test_identity(void);
 void test_roster(void);
 void test_outbox(void);
 void test_history(void);
+void test_attendance(void);
+void test_protocol(void);
+void test_audio(void);
+void test_manifest(void);
 
 static const struct {
     const char *name;
@@ -20,6 +24,10 @@ static const struct {
     {"roster", test_roster},
     {"outbox", test_outbox},
     {"history", test_history},
+    {"attendance", test_attendance},
+    {"protocol", test_protocol},
+    {"audio", test_audio},
+    {"manifest", test_manifest},
 };
 
 int main(int argc, char **argv)

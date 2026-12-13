@@ -96,6 +96,9 @@ Vietnamese for everything a teacher sees.
    minimal `app_main`. *Exit:* flashed over the test robot without erase,
    recognises the already-enrolled faces, uploads, greets, survives
    reboot and pre-NTP start.
+   Code complete: 358 host checks, image 4.5 MB. Vision dependencies are
+   pinned to v3's versions (esp-dl 3.3.11, dl_fft 0.6.0) because the face
+   database on deployed robots was produced by them. On-board check pending.
 3. **Setup portal** — captive portal, QR, one-pass wizard, auto-capture,
    Wi-Fi-loss fallback, spoken status. *Exit:* a first-time setup on a
    phone needs no typed address and no restart.

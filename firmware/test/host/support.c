@@ -6,6 +6,7 @@
 
 #include "harness.h"
 #include "platform/clock.h"
+#include "platform/device.h"
 
 #ifndef FIXTURE_DIR
 #error "FIXTURE_DIR must point to test/host/fixtures"
@@ -84,6 +85,24 @@ void test_set_monotonic(long long seconds)
 int64_t clock_monotonic_s(void)
 {
     return s_monotonic;
+}
+
+static time_t s_wall = 1795682021; /* 2026-11-26 15:33:41 in Vietnam */
+
+void test_set_wall(time_t epoch)
+{
+    s_wall = epoch;
+}
+
+time_t clock_wall_now(void)
+{
+    return s_wall;
+}
+
+uint32_t device_random32(void)
+{
+    static uint32_t next = 0x10;
+    return next++;
 }
 
 /* ---- in-memory kv ---- */

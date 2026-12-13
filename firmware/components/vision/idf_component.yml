@@ -1,0 +1,7 @@
+# Pinned to the versions that produced the face databases on deployed
+# robots. Upgrade only together with a recognition check on hardware.
+dependencies:
+  espressif/esp32-camera: "==2.1.7"
+  espressif/human_face_detect: "==0.4.2"
+  espressif/esp-dl: "==3.3.11"
+  espressif/dl_fft: "==0.6.0"
