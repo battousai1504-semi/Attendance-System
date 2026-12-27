@@ -105,13 +105,21 @@ Vietnamese for everything a teacher sees.
    the right greeting (832-872 per mille, 1-2 s); stranger ignored; no
    duplicate events; attendance accepted without a clock; recognition starts
    3.4 s after power-on (v3: up to 34 s without Wi-Fi); same after a reboot.
-   *Still open:* the online part, which needs the robot's Wi-Fi: NTP, dating
-   of held events, upload, heartbeat, OTA check, cooldown after a reboot.
+   Online part, same day: clock from NTP, a held event dated and uploaded,
+   heartbeat, OTA check ("up to date"), a waiting upload and the duplicate
+   rule both surviving a reboot.
 3. **Setup portal** — captive portal, QR, one-pass wizard, auto-capture,
    Wi-Fi-loss fallback, spoken status. *Exit:* a first-time setup on a
    phone needs no typed address and no restart.
    Code complete: 475 host checks, and the page is walked through in a real
-   browser against a simulated robot. On-board check pending.
+   browser against a simulated robot.
+   On-board check 2026-12-13, passed: the page opens by itself after 3 min
+   without Wi-Fi; phones are redirected to it; a wrong Wi-Fi password is
+   reported; the network changes without a restart; hands-free capture,
+   lookalike warning, and the nearest face winning in a queue. With the page
+   open during uploads, 130 KB of internal memory stays free (lowest 106 KB).
+   *Still open:* a soak of 30 min or more (the first one stopped after 9.5 min:
+   no reset, memory flat), and a real phone scanning the QR sticker.
    Two ESP-DL defects led to our own face store: with several faces in view
    it recognised the *smallest* one, and a match returned a list position,
    so deleting anyone but the last student shifted the others' names.
@@ -124,3 +132,16 @@ Vietnamese for everything a teacher sees.
 
 Each phase ends with tests green and a commit; phases 2, 3 and 5 also end
 with an on-board check.
+
+## How each phase is worked
+
+1. **Design**: one short proposal, approved before any code. Screens are
+   shown as a clickable mock-up first. Plans go in `docs/plans/`.
+2. **Build**: a failing test first, then the smallest change that passes.
+   No option, layer or dependency that no requirement asks for.
+3. **Screens**: checked for older users: body text 19 px or more, buttons 56 px
+   or more, contrast 4.5:1, never colour alone, every error says what to do
+   next, undo instead of "are you sure?" where the action is reversible.
+4. **Review**: one review of the whole phase, then `scripts/test.sh`.
+5. **Claims**: "works" needs a test run or a robot log behind it. What was
+   not checked is listed as open.
