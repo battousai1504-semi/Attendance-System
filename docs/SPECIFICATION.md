@@ -1,6 +1,7 @@
 # Attendance robot: specification
 
-Status: draft for approval, 2026-12-27.
+Status: accepted 2026-12-27. Changed the same day, with approval: the teacher's
+page is hosted on GitHub Pages (3.5, 8, 11).
 Try the screens: open `build/mockup/teacher.html` in a browser.
 
 ## 1. What it is for
@@ -100,10 +101,14 @@ The installer opens a **private link** once on the teacher's phone and adds it
 to the home screen. After that, the icon opens the class. There is no account
 and no password to remember. Section 8 covers what protects it.
 
-**To be tried first, before anything else is built:** Google hosts the page and
-may put its own notice above it or its own picture on the icon, and a phone
-signed in to several Google accounts may refuse to open it. If a real iPhone or
-Android phone shows one of these, you get the choices before work goes on.
+The page itself is on GitHub Pages, because Google puts its own notice with a
+"report abuse" link above every page it hosts. GitHub holds an **empty page**:
+no names, no server address, no key. The link carries the server address and the
+key after a `#`, a part that browsers never send to GitHub. The phone then asks
+your Google server for the class directly.
+
+If the phone has no internet, the page says so and offers **Thử lại**. If the
+link was cancelled, it says so and shows whom to call.
 
 ## 4. Rules
 
@@ -183,11 +188,12 @@ internet, the page does not open, because there is nothing to change on the robo
 - Links are long and random, and the server stores only their fingerprint.
   The installer can cancel a link at any time. A link not used for 180 days
   stops working, which leaves room for the summer holiday.
-- Class lists, passwords and links are never put on GitHub.
+- Class lists, passwords and links are never put on GitHub. GitHub can see that
+  somebody opened the empty page, as any website can, but not which class.
 
 ## 9. The installer's page
 
-A separate address with the current user name and password. The teacher never
+A separate address, still hosted by Google, with the current user name and password. The teacher never
 sees it. It holds:
 
 - teacher links: create one with a name such as "Điện thoại cô Lan", cancel it;
@@ -212,17 +218,22 @@ only means silence; the same message is on the screen.
   nothing, and robots with the old software keep working.
 - **Server:** the same Google Sheet and address. The code is split into small
   files and joined by a script into the same two files as today, so installing
-  is still two copy-and-pastes.
+  is still two copy-and-pastes. The only addition to the Sheet is a new tab for
+  the teachers' links.
 - **Timed jobs:** three jobs run today, two of them every minute. A free Google
   account allows 90 minutes of such work a day, so they become one job every
   5 minutes. Opening the page no longer waits for the robot's messages.
 - **Trying it out:** first on a copy of the Sheet with invented names. The real
-  one changes only after you agree. Nothing is added to the existing tabs of
+  one changes only after you agree. Nothing changes in the existing tabs of
   the Sheet. Going back means pasting the two old files again and choosing the
   previous version in Google, because the timed jobs also have to go back.
 
+- **Teacher's page:** three small files and an icon on GitHub Pages, free for this
+  public repository. If GitHub is down, the robot, the records and the email
+  still work; only the page does not open.
+
 Chosen over trimming the old page, which would keep 900 lines of mixed logic,
-and over hosting the page outside Google, which adds a service to run and pay for.
+and over hosting the page on Google, where the notice cannot be removed.
 
 ## 12. Limits and what is not included
 
