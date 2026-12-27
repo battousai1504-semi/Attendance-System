@@ -217,6 +217,9 @@ export function classroom({ now, pupils = PUPILS, properties = {} } = {}) {
     ...identity, type: 'heartbeat', uptime_seconds: 100, rssi: -50, free_heap: 1, free_psram: 1,
     pending_events: pending, last_error: '',
   });
+  server.link = (classId = '4A2') => server.call('createTeacherLink', server.book, classId, 'Điện thoại cô Lan',
+    server.date('2026-12-01T08:00:00')).split('&k=')[1];
+  server.teacher = (type, key, extra = {}) => server.post({ type: `teacher_${type}`, key, ...extra });
   server.job = () => server.call('closeExpiredSessions');
   server.session = (code, day = '20261228') =>
     server.rows('Sessions').find((row) => row[0] === `AUTO-4A2-${day}-${code}`);

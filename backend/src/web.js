@@ -33,6 +33,7 @@ function doPost(e) {
     requireV2Schema();
     const requestVersion = normalizedApiVersion(payload);
     const type = String(payload.type || 'attendance');
+    if (Object.keys(TEACHER_REQUESTS).includes(type)) return handleTeacher(type, payload);
     if (!Object.keys(ROBOT_REQUESTS).includes(type)) {
       throw new ApiError('unknown_request_type', false);
     }
