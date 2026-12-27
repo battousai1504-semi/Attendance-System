@@ -14,6 +14,8 @@
 
 #define CLOUD_API_VERSION     2
 #define CLOUD_REQUEST_MAX     768
+#define CLOUD_BATCH_EVENTS    20   /* the server accepts no more */
+#define CLOUD_BATCH_MAX       8192
 #define CLOUD_BACKOFF_BASE_MS 5000U
 #define CLOUD_BACKOFF_MAX_MS  300000U
 
@@ -36,6 +38,11 @@ typedef struct {
 
 bool cloud_build_attendance(const cloud_identity_t *identity, const outbox_event_t *event,
                             char *out, size_t out_size);
+/* Up to CLOUD_BATCH_EVENTS check-ins in one request, acknowledged together by
+ * "last_event_id". waiting counts all events in the outbox. Returns how many
+ * of the first count events are in the request; 0 when none fitted. */
+int cloud_build_batch(const cloud_identity_t *identity, const outbox_event_t *events, int count,
+                      int waiting, char *out, size_t out_size);
 bool cloud_build_heartbeat(const cloud_identity_t *identity, const cloud_heartbeat_t *heartbeat,
                            char *out, size_t out_size);
 bool cloud_build_ota_request(const cloud_identity_t *identity, char *out, size_t out_size);

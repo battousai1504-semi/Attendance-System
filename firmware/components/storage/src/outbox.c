@@ -242,26 +242,31 @@ esp_err_t outbox_append(outbox_t *outbox, const outbox_event_t *event)
     return error;
 }
 
-esp_err_t outbox_peek(const outbox_t *outbox, outbox_event_t *event)
+int outbox_peek(const outbox_t *outbox, outbox_event_t *events, int max)
 {
-    if (outbox == NULL || event == NULL) return ESP_ERR_INVALID_ARG;
+    if (outbox == NULL || events == NULL) return 0;
     FILE *file = fopen(outbox->path, "rb");
-    if (file == NULL) return ESP_ERR_NOT_FOUND;
+    if (file == NULL) return 0;
     scan_flags_t flags = {0};
-    const bool found = read_next(file, event, &flags);
+    int count = 0;
+    while (count < max && read_next(file, &events[count], &flags)) count++;
     fclose(file);
-    return found ? ESP_OK : ESP_ERR_NOT_FOUND;
+    return count;
 }
 
-esp_err_t outbox_pop(outbox_t *outbox, const char *expected_event_id)
+esp_err_t outbox_pop(outbox_t *outbox, int count, const char *last_event_id)
 {
-    if (outbox == NULL || expected_event_id == NULL) return ESP_ERR_INVALID_ARG;
-    outbox_event_t head;
-    esp_err_t error = outbox_peek(outbox, &head);
-    if (error != ESP_OK) return error;
-    if (strcmp(head.event_id, expected_event_id) != 0) return ESP_ERR_INVALID_STATE;
+    if (outbox == NULL || count < 1 || last_event_id == NULL) return ESP_ERR_INVALID_ARG;
+    FILE *file = fopen(outbox->path, "rb");
+    if (file == NULL) return ESP_ERR_NOT_FOUND;
+    outbox_event_t event;
+    scan_flags_t flags = {0};
+    int seen = 0;
+    while (seen < count && read_next(file, &event, &flags)) seen++;
+    fclose(file);
+    if (seen < count || strcmp(event.event_id, last_event_id) != 0) return ESP_ERR_INVALID_STATE;
     int kept = 0;
-    error = rewrite(outbox, 1, &kept);
+    const esp_err_t error = rewrite(outbox, count, &kept);
     if (error == ESP_OK) outbox->count = kept;
     return error;
 }

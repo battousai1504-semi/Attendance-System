@@ -71,8 +71,8 @@ typedef struct {
 esp_err_t outbox_open(outbox_t *outbox, const char *dir, int capacity);
 /* ESP_ERR_NO_MEM when capacity is reached. */
 esp_err_t outbox_append(outbox_t *outbox, const outbox_event_t *event);
-/* Oldest event; ESP_ERR_NOT_FOUND when empty. */
-esp_err_t outbox_peek(const outbox_t *outbox, outbox_event_t *event);
-/* Removes the oldest event, which must carry expected_event_id. */
-esp_err_t outbox_pop(outbox_t *outbox, const char *expected_event_id);
+/* Copies up to max of the oldest events, in order; returns how many. */
+int outbox_peek(const outbox_t *outbox, outbox_event_t *events, int max);
+/* Removes the oldest count events, the last of which must carry last_event_id. */
+esp_err_t outbox_pop(outbox_t *outbox, int count, const char *last_event_id);
 int outbox_count(const outbox_t *outbox);

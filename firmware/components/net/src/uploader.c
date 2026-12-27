@@ -34,6 +34,9 @@ static struct {
     SemaphoreHandle_t outbox_mutex;
     TaskHandle_t task;
     atomic_bool paused;
+    outbox_event_t *events; /* the group being sent, in PSRAM */
+    char *request;
+    bool one_by_one;        /* the server is older and takes no groups */
     /* Telemetry reported by the next heartbeat. */
     uint32_t failures;
     uint32_t reported_failures;
@@ -77,30 +80,43 @@ static void note_failure(const char *what, esp_err_t error, int http_status)
              esp_err_to_name(error), http_status);
 }
 
-/* Returns true when the cloud accepted the event. */
-static bool send_event(const outbox_event_t *event)
+/* Sends the first count events of s.events; returns how many the cloud took
+ * over, 0 on failure. */
+static int send_events(int count, int waiting)
 {
-    char request[CLOUD_REQUEST_MAX];
-    if (!cloud_build_attendance(&s.identity, event, request, sizeof(request))) {
-        note_failure("attendance_json", ESP_ERR_INVALID_SIZE, 0);
-        return false;
+    const char *acknowledged = s.one_by_one ? "event_id" : "last_event_id";
+    if (s.one_by_one) {
+        count = cloud_build_attendance(&s.identity, s.events, s.request, CLOUD_BATCH_MAX) ? 1 : 0;
+    } else {
+        count = cloud_build_batch(&s.identity, s.events, count, waiting, s.request, CLOUD_BATCH_MAX);
     }
+    if (count == 0) {
+        note_failure("attendance_json", ESP_ERR_INVALID_SIZE, 0);
+        return 0;
+    }
+    const outbox_event_t *last = &s.events[count - 1];
     static cloud_response_t response;
-    const esp_err_t error = cloud_post(s.cloud.cloud_url, request, &response);
-    if (error == ESP_OK && response.complete && response.json &&
-        cloud_response_accepts(response.body, "event_id", event->event_id)) {
+    const esp_err_t error = cloud_post(s.cloud.cloud_url, s.request, &response);
+    const bool answered = error == ESP_OK && response.complete && response.json;
+    if (answered && cloud_response_accepts(response.body, acknowledged, last->event_id)) {
         s.failures = 0;
         s.latency_ms = response.latency_ms;
-        ESP_LOGI(TAG, "Uploaded %s STT %u in %lu ms", event->event_id,
-                 (unsigned)event->student_id, (unsigned long)response.latency_ms);
-        return true;
+        ESP_LOGI(TAG, "Uploaded %d, last %s STT %u, in %lu ms", count, last->event_id,
+                 (unsigned)last->student_id, (unsigned long)response.latency_ms);
+        return count;
+    }
+    if (answered && !s.one_by_one && strstr(response.body, "unknown_request_type") != NULL) {
+        ESP_LOGW(TAG, "Older server: sending one at a time");
+        s.one_by_one = true;
+        return send_events(1, waiting);
     }
     note_failure("attendance", error, response.http_status);
-    ESP_LOGW(TAG, "Upload %s failed (%s): %s http=%d body='%.120s'", event->event_id,
+    ESP_LOGW(TAG, "Upload of %d from %s failed (%s): %s http=%d body='%.120s'", count,
+             s.events[0].event_id,
              cloud_classify_failure(error != ESP_OK, response.http_status, response.body) ==
                      CLOUD_RETRY ? "will retry" : "rejected",
              esp_err_to_name(error), response.http_status, response.body);
-    return false;
+    return 0;
 }
 
 static bool send_heartbeat(void)
@@ -140,16 +156,17 @@ static bool send_heartbeat(void)
     return false;
 }
 
-/* Uploads the oldest event and acknowledges it. */
-static bool drain_one(void)
+/* Uploads the oldest events and removes them once acknowledged. */
+static bool drain_group(void)
 {
-    outbox_event_t event;
     lock();
-    const esp_err_t peeked = outbox_peek(&s.outbox, &event);
+    const int count = outbox_peek(&s.outbox, s.events, CLOUD_BATCH_EVENTS);
+    const int waiting = outbox_count(&s.outbox);
     unlock();
-    if (peeked != ESP_OK || !send_event(&event)) return false;
+    const int sent = count > 0 ? send_events(count, waiting) : 0;
+    if (sent == 0) return false;
     lock();
-    const esp_err_t popped = outbox_pop(&s.outbox, event.event_id);
+    const esp_err_t popped = outbox_pop(&s.outbox, sent, s.events[sent - 1].event_id);
     unlock();
     if (popped != ESP_OK) {
         note_failure("outbox_ack", popped, 0);
@@ -169,7 +186,7 @@ static void uploader_task(void *argument)
         }
         bool failed = false;
         while (!failed && !atomic_load(&s.paused) && uploader_pending() > 0) {
-            failed = !drain_one();
+            failed = !drain_group();
         }
         if (!failed && clock_monotonic_s() >= next_heartbeat) {
             failed = !send_heartbeat();
@@ -199,7 +216,9 @@ esp_err_t uploader_start(const uploader_config_t *config)
                                     .device_secret = s.cloud.device_secret,
                                     .firmware_version = s.firmware_version};
     s.outbox_mutex = xSemaphoreCreateMutex();
-    if (s.outbox_mutex == NULL) return ESP_ERR_NO_MEM;
+    s.events = heap_caps_malloc(CLOUD_BATCH_EVENTS * sizeof(*s.events), MALLOC_CAP_SPIRAM);
+    s.request = heap_caps_malloc(CLOUD_BATCH_MAX, MALLOC_CAP_SPIRAM);
+    if (s.outbox_mutex == NULL || s.events == NULL || s.request == NULL) return ESP_ERR_NO_MEM;
     const esp_err_t opened = outbox_open(&s.outbox, config->data_dir, OUTBOX_CAPACITY);
     if (opened != ESP_OK) return opened;
     ESP_LOGI(TAG, "Ready: %d events waiting", outbox_count(&s.outbox));

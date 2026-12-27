@@ -40,6 +40,30 @@ void test_protocol(void)
     event.student_id = 0;
     CHECK(!cloud_build_attendance(&robot, &event, json, sizeof(json)));
 
+    /* A group; what does not fit is left for the next request. */
+    outbox_event_t group[2] = {event, event};
+    group[0].student_id = 1;
+    group[1].student_id = 2;
+    strcpy(group[1].event_id, "e-2");
+    CHECK_INT(cloud_build_batch(&robot, group, 2, 9, json, sizeof(json)), 2);
+    CHECK_STR(json,
+              "{\"api_version\":2,\"type\":\"attendance_batch\",\"device_id\":\"robot-01\","
+              "\"token\":\"secret\",\"firmware_version\":\"4.0.0-dev\",\"events\":["
+              "{\"method\":\"FACE\",\"event_id\":\"1795682021-1-3aa81edb\",\"student_id\":1,"
+              "\"name\":\"Nguyễn \\\"A\\\"\",\"class\":\"5A1\","
+              "\"timestamp\":\"2026-11-26 15:33:41\",\"confidence_milli\":631},"
+              "{\"method\":\"FACE\",\"event_id\":\"e-2\",\"student_id\":2,"
+              "\"name\":\"Nguyễn \\\"A\\\"\",\"class\":\"5A1\","
+              "\"timestamp\":\"2026-11-26 15:33:41\",\"confidence_milli\":631}],"
+              "\"pending_events\":7}");
+    char tight[420];
+    CHECK_INT(cloud_build_batch(&robot, group, 2, 9, tight, sizeof(tight)), 1);
+    CHECK(strstr(tight, "\"confidence_milli\":631}],\"pending_events\":8}") != NULL);
+    CHECK_INT(cloud_build_batch(&robot, group, 2, 9, small, sizeof(small)), 0);
+    CHECK_INT(cloud_build_batch(&robot, group, 0, 0, json, sizeof(json)), 0);
+    group[0].student_id = 0;
+    CHECK_INT(cloud_build_batch(&robot, group, 2, 9, json, sizeof(json)), 0);
+
     cloud_heartbeat_t heartbeat = {.uptime_s = 60, .rssi = -61, .free_heap = 150000,
                                    .free_psram = 5000000, .pending_events = 2,
                                    .sync_latency_ms = 842, .consecutive_failures = 1,

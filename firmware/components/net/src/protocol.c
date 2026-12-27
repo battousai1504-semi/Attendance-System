@@ -56,19 +56,50 @@ static bool finish(json_t *json)
     return json->ok;
 }
 
+static void put_event(json_t *json, const outbox_event_t *event)
+{
+    put_string(json, "event_id", event->event_id);
+    put_raw(json, ",\"student_id\":%u", (unsigned)event->student_id);
+    put_string(json, "name", event->name);
+    put_string(json, "class", event->class_name);
+    put_string(json, "timestamp", event->timestamp);
+    put_raw(json, ",\"confidence_milli\":%ld", (long)event->confidence_milli);
+}
+
 bool cloud_build_attendance(const cloud_identity_t *identity, const outbox_event_t *event,
                             char *out, size_t out_size)
 {
     if (!outbox_event_valid(event)) return false;
     json_t json = begin(identity, "attendance", out, out_size);
-    put_string(&json, "event_id", event->event_id);
-    put_raw(&json, ",\"student_id\":%u", (unsigned)event->student_id);
-    put_string(&json, "name", event->name);
-    put_string(&json, "class", event->class_name);
-    put_string(&json, "timestamp", event->timestamp);
-    put_raw(&json, ",\"confidence_milli\":%ld,\"method\":\"FACE\",\"session_id\":\"\"",
-            (long)event->confidence_milli);
+    put_event(&json, event);
+    put_raw(&json, ",\"method\":\"FACE\",\"session_id\":\"\"");
     return finish(&json);
+}
+
+int cloud_build_batch(const cloud_identity_t *identity, const outbox_event_t *events, int count,
+                      int waiting, char *out, size_t out_size)
+{
+    static const size_t ending = sizeof("],\"pending_events\":2147483647}");
+    if (out_size <= ending) return 0;
+    json_t json = begin(identity, "attendance_batch", out, out_size - ending);
+    put_raw(&json, ",\"events\":[");
+    if (!json.ok) return 0;
+    int packed = 0;
+    for (; packed < count && packed < CLOUD_BATCH_EVENTS; packed++) {
+        const size_t before = json.length;
+        put_raw(&json, "%s{\"method\":\"FACE\"", packed == 0 ? "" : ",");
+        put_event(&json, &events[packed]);
+        put_raw(&json, "}");
+        if (!json.ok || !outbox_event_valid(&events[packed])) {
+            json.length = before;
+            json.ok = true;
+            break;
+        }
+    }
+    if (packed == 0) return 0;
+    json.size = out_size;
+    put_raw(&json, "],\"pending_events\":%d", waiting > packed ? waiting - packed : 0);
+    return finish(&json) ? packed : 0;
 }
 
 bool cloud_build_heartbeat(const cloud_identity_t *identity, const cloud_heartbeat_t *heartbeat,
