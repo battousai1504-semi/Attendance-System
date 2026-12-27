@@ -118,8 +118,9 @@ Vietnamese for everything a teacher sees.
    reported; the network changes without a restart; hands-free capture,
    lookalike warning, and the nearest face winning in a queue. With the page
    open during uploads, 130 KB of internal memory stays free (lowest 106 KB).
-   *Still open:* a soak of 30 min or more (the first one stopped after 9.5 min:
-   no reset, memory flat), and a real phone scanning the QR sticker.
+   Closed 2026-12-27: a real phone set the robot up through the QR sticker, and
+   a logged run passed 34 min on a normal Wi-Fi network with 32 of 32
+   heartbeats accepted, no restart, and memory flat (lowest 139 KB free).
    Two ESP-DL defects led to our own face store: with several faces in view
    it recognised the *smallest* one, and a match returned a list position,
    so deleting anyone but the last student shifted the others' names.
@@ -127,6 +128,12 @@ Vietnamese for everything a teacher sees.
 4. **Backend + dashboard** — module split, simplified teacher page,
    private link, email summary. *Exit:* same Sheet, all backend tests
    ported, deployed on staging.
+   Link trial 2026-12-27, before any code (specification 3.5): Google shows a
+   bar above an Apps Script page, "Ứng dụng này do một người dùng Google Apps
+   Script tạo", with a "Báo cáo sai phạm" link; the page cannot remove it.
+   The link parameters `c` and `sid` are reserved by Google and break the page.
+   A page on another site can POST to the server as `text/plain` and read the
+   JSON answer (1.2 to 1.9 s). Where the page is hosted is the user's decision.
 5. **Tools, docs, cleanup** — Python CLI, consolidated docs, delete
    `legacy/`, full acceptance run on hardware.
 
