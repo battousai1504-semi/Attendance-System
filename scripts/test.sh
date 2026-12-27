@@ -16,6 +16,9 @@ TEST_TMPDIR="${build}/tmp" "${build}/host_tests"
 echo "== v4 setup page in a real browser"
 node "${repo}/firmware/test/page/test_page.mjs"
 
+echo "== v4 server"
+node --test --test-reporter=dot "${repo}"/backend/test/*.test.mjs
+
 if [[ "${1:-}" == "--v4-only" ]]; then
     exit 0
 fi
