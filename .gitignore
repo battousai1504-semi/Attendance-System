@@ -10,6 +10,8 @@
 test-evidence/
 evidence/
 audio-source/
+*.xlsx
+*.xls
 sd-card/
 *.mp3
 student-voice-roster*.json
