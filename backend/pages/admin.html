@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Quản trị điểm danh</title>
+<style>
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #eef2ef; color: #15211b; font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { background: #1c4a3a; color: #fff; padding: 14px 16px; }
+h1 { margin: 0; font-size: 21px; }
+main { max-width: 760px; margin: 0 auto; padding: 16px 16px 60px; }
+section { background: #fff; border: 1px solid #c9d4cd; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+h2 { margin: 0 0 10px; font-size: 19px; }
+p { margin: 0 0 10px; }
+label { display: block; margin-bottom: 10px; font-weight: 600; }
+input, select { display: block; width: 100%; margin-top: 4px; padding: 10px; font: inherit; border: 1px solid #7d8b84; border-radius: 8px; background: #fff; color: inherit; }
+button { min-height: 44px; padding: 8px 14px; font: inherit; font-weight: 600; color: #1c4a3a; background: #fff; border: 2px solid #1c4a3a; border-radius: 8px; cursor: pointer; }
+button.main { background: #1c4a3a; color: #fff; }
+button:disabled { opacity: .5; }
+ul { list-style: none; margin: 0 0 12px; padding: 0; }
+li { padding: 12px 0; border-top: 1px solid #dfe6e1; overflow-wrap: anywhere; }
+li div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.soft { color: #3d4b44; }
+.off { color: #861a14; font-weight: 600; }
+.on { color: #10502f; font-weight: 600; }
+.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+#message { position: sticky; top: 0; z-index: 1; margin-bottom: 16px; padding: 12px 16px; border-radius: 12px; background: #dff1e6; color: #10502f; font-weight: 600; }
+#message.bad { background: #fde5e2; color: #861a14; }
+</style>
+</head>
+<body>
+<header><h1>Quản trị điểm danh</h1></header>
+<main>
+<p id="message" role="status" hidden></p>
+<section id="login">
+  <form>
+    <label>Tên đăng nhập<input id="user" autocomplete="username" required></label>
+    <label>Mật khẩu<input id="password" type="password" autocomplete="current-password" required></label>
+    <button class="main">Đăng nhập</button>
+  </form>
+</section>
+<div id="office" hidden>
+  <section>
+    <h2>Đường dẫn cho giáo viên</h2>
+    <ul id="links"></ul>
+    <form id="link-form">
+      <label>Lớp<select id="link-class"></select></label>
+      <label>Tên để nhớ, ví dụ: Điện thoại cô Lan<input id="link-name" maxlength="60" required></label>
+      <button class="main">Tạo đường dẫn</button>
+    </form>
+    <div id="made" hidden>
+      <p><b>Chỉ hiện một lần.</b> Gửi riêng cho giáo viên. Ai có đường dẫn này đều xem và sửa được điểm danh của lớp.</p>
+      <label>Đường dẫn<input id="new-link" readonly></label>
+      <button type="button" id="copy">Chép đường dẫn</button>
+    </div>
+  </section>
+  <section>
+    <h2>Cài đặt</h2>
+    <form id="settings">
+      <label>Email nhận báo cáo<input id="email" type="email"></label>
+      <label>Tên người giúp, ví dụ: anh Hải<input id="help-name" maxlength="40"></label>
+      <label>Số điện thoại người giúp<input id="help-phone" inputmode="tel" maxlength="20"></label>
+      <button class="main">Lưu cài đặt</button>
+    </form>
+  </section>
+  <section><h2>Robot</h2><ul id="robots"></ul></section>
+  <section><h2>Các buổi học</h2><ul id="sessions"></ul></section>
+  <section>
+    <h2>Mở thêm một buổi</h2>
+    <p class="soft">Chỉ cần khi học ngoài thời khóa biểu. Buổi thường ngày tự mở và tự đóng.</p>
+    <form id="extra">
+      <label>Lớp<select id="extra-class"></select></label>
+      <label>Ngày<input id="extra-day" type="date" required></label>
+      <label>Buổi<select id="extra-period"><option>Sáng</option><option>Chiều</option></select></label>
+      <div class="three">
+        <label>Mở lúc<input id="extra-starts" type="time" required></label>
+        <label>Trễ sau<input id="extra-late" type="time" required></label>
+        <label>Kết thúc<input id="extra-ends" type="time" required></label>
+      </div>
+      <button class="main">Mở buổi</button>
+    </form>
+  </section>
+  <button type="button" id="logout">Đăng xuất</button>
+</div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const ERRORS = {
+  dashboard_login_failed: 'Sai tên hoặc mật khẩu.', dashboard_login_limited: 'Sai quá nhiều lần. Chờ 15 phút rồi thử lại.',
+  dashboard_unauthorized: 'Đã hết phiên. Đăng nhập lại.', busy: 'Máy chủ đang bận. Thử lại sau ít giây.',
+  invalid_email: 'Email không đúng.', invalid_phone: 'Số điện thoại không đúng.', session_overlap: 'Trùng giờ với một buổi khác.',
+  invalid_session_time: 'Giờ không đúng: mở, rồi trễ, rồi kết thúc.', session_not_active: 'Buổi này đã kết thúc.',
+  class_without_students: 'Lớp này chưa có học sinh trong Sheet.',
+};
+const STATES = { ACTIVE: 'Đang mở', CLOSED: 'Đã kết thúc', CANCELLED: 'Đã hủy buổi' };
+const REPORTS = { PENDING: 'email đang chờ robot', SENT: 'đã gửi email', FAILED: 'chưa gửi được email, sẽ thử lại', SENDING: 'không rõ email đã gửi chưa' };
+let token = '';
+
+const call = (name, ...args) => new Promise((resolve, reject) => {
+  google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[name](...args);
+});
+
+function say(text, bad) {
+  $('message').textContent = text;
+  $('message').className = bad ? 'bad' : '';
+  $('message').hidden = !text;
+}
+
+/* Runs one request with its button switched off, then shows the new state. */
+async function act(control, name, args, done) {
+  if (control) control.disabled = true;
+  say('');
+  try {
+    const data = await call(name, ...args);
+    if (data && data.sessions) draw(data);
+    if (done) say(typeof done === 'function' ? done(data) || '' : done);
+  } catch (error) {
+    const code = Object.keys(ERRORS).find((key) => String(error.message).includes(key));
+    say(ERRORS[code] || `Có lỗi: ${error.message}`, true);
+    if (code === 'dashboard_unauthorized') leave();
+  } finally {
+    if (control) control.disabled = false;
+  }
+}
+
+function el(tag, className, ...content) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.append(...content.filter(Boolean));
+  return node;
+}
+
+function button(text, onclick) {
+  const node = el('button', '', text);
+  node.type = 'button';
+  node.onclick = () => onclick(node);
+  return node;
+}
+
+function options(select, values) {
+  const chosen = select.value;
+  select.replaceChildren(...values.map((value) => new Option(value, value, false, value === chosen)));
+}
+
+function draw(data) {
+  $('login').hidden = true;
+  $('office').hidden = false;
+  options($('link-class'), data.classes);
+  options($('extra-class'), data.classes);
+  $('email').value = data.settings.email;
+  $('help-name').value = data.settings.help_name;
+  $('help-phone').value = data.settings.help_phone;
+  $('links').replaceChildren(...data.links.map((link) => el('li', '',
+    el('b', '', `${link.name}, lớp ${link.class_id}`),
+    el('span', 'soft', link.used ? `. Dùng lần cuối ${link.used}. ` : '. Chưa dùng. '),
+    link.works ? el('div', '', button('Hủy đường dẫn', (node) => {
+      if (confirm(`Hủy đường dẫn "${link.name}"? Điện thoại đó sẽ không xem được lớp nữa.`)) {
+        act(node, 'adminCancelLink', [token, link.id], 'Đã hủy đường dẫn.');
+      }
+    })) : el('span', 'off', 'Không còn dùng được'))));
+  $('robots').replaceChildren(...data.robots.map((robot) => el('li', '',
+    el('b', '', robot.id), ' ',
+    el('span', robot.online ? 'on' : 'off', !robot.enabled ? 'Đã tắt' : robot.online ? 'Đang kết nối' : 'Mất liên lạc'),
+    el('p', 'soft', [`Liên lạc cuối: ${robot.last_seen || 'chưa có'}`, `phiên bản ${robot.version || '?'}`,
+      robot.rssi === null ? '' : `sóng ${robot.rssi} dBm`,
+      robot.pending === null ? '' : `chờ gửi ${robot.pending}`,
+      robot.last_error ? `lỗi gần nhất: ${robot.last_error}` : ''].filter(Boolean).join(', ')))));
+  $('sessions').replaceChildren(...data.sessions.map((session) => {
+    const change = (text, status, done) => button(text, (node) => {
+      if (confirm(`${text}: ${session.class_id}, ${session.title}?`)) {
+        act(node, 'adminSetSession', [token, { id: session.id, status }], done);
+      }
+    });
+    const active = session.status === 'ACTIVE';
+    return el('li', '', el('b', '', `${session.class_id}, ${session.title}`),
+      el('p', 'soft', [STATES[session.status], REPORTS[session.report]].filter(Boolean).join(', ')),
+      el('div', '', button('Tải CSV', (node) => act(node, 'adminCsv', [token, session.id], save)),
+        active && change('Kết thúc buổi', 'CLOSED', 'Đã kết thúc buổi.'), active && change('Hủy buổi', 'CANCELLED', 'Đã hủy buổi.')));
+  }));
+}
+
+function save(file) {
+  const node = document.createElement('a');
+  node.href = URL.createObjectURL(new Blob([file.csv], { type: 'text/csv;charset=utf-8' }));
+  node.download = file.name;
+  node.click();
+  setTimeout(() => URL.revokeObjectURL(node.href), 10000);
+}
+
+function leave() {
+  token = '';
+  $('login').hidden = false;
+  $('office').hidden = true;
+  $('made').hidden = true;
+  $('new-link').value = '';
+}
+
+function onSubmit(form, action) {
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    action(form.querySelector('button.main'));
+  });
+}
+
+onSubmit($('login').querySelector('form'), async (node) => {
+  await act(node, 'loginDashboard', [$('user').value, $('password').value], (answer) => { token = answer.token; });
+  if (token) {
+    $('password').value = '';
+    act(null, 'adminLoad', [token]);
+  }
+});
+onSubmit($('link-form'), (node) =>
+  act(node, 'adminCreateLink', [token, { class_id: $('link-class').value, name: $('link-name').value }], (data) => {
+    $('link-name').value = '';
+    $('new-link').value = data.link;
+    $('made').hidden = false;
+    return 'Đã tạo đường dẫn.';
+  }));
+onSubmit($('settings'), (node) => act(node, 'adminSaveSettings',
+  [token, { email: $('email').value, help_name: $('help-name').value, help_phone: $('help-phone').value }], 'Đã lưu.'));
+onSubmit($('extra'), (node) => act(node, 'adminStartSession', [token, {
+  class_id: $('extra-class').value, day: $('extra-day').value, period: $('extra-period').value,
+  starts: $('extra-starts').value, late: $('extra-late').value, ends: $('extra-ends').value,
+}], 'Đã mở buổi.'));
+$('copy').onclick = () => {
+  $('new-link').select();
+  // Google shows this page in a frame, where the newer clipboard call is refused.
+  say(document.execCommand('copy') ? 'Đã chép.' : 'Bấm giữ vào ô để chép.');
+};
+$('logout').onclick = () => { call('logoutDashboard', token).catch(() => {}); leave(); say('Đã đăng xuất.'); };
+</script>
+</body>
+</html>

@@ -10,8 +10,11 @@ export function build(out = path.join(here, '../build/backend')) {
   const files = fs.readdirSync(path.join(here, 'src')).filter((name) => name.endsWith('.js')).sort();
   const code = files.map((name) =>
     `// ---- ${name} ----\n${fs.readFileSync(path.join(here, 'src', name), 'utf8').trim()}\n`);
-  fs.writeFileSync(path.join(out, 'Code.gs'),
+  const target = path.join(out, 'Code.gs');
+  // Written aside and renamed: tests running side by side read this file.
+  fs.writeFileSync(`${target}.${process.pid}`,
     `// Built from backend/src by backend/build.mjs. Change the sources, not this file.\n\n${code.join('\n')}`);
+  fs.renameSync(`${target}.${process.pid}`, target);
   for (const [from, to] of [['pages/admin.html', 'Dashboard.html'], ['appsscript.json', 'appsscript.json']]) {
     if (fs.existsSync(path.join(here, from))) fs.copyFileSync(path.join(here, from), path.join(out, to));
   }
