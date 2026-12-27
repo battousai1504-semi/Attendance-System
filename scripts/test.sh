@@ -31,7 +31,7 @@ parts=(firmware_host_tests setup_page server web_pages)
 declare -A running
 for part in "${parts[@]}"; do
     # A subshell with its own -e: a failing command inside a part must count.
-    (set -euo pipefail; "${part}") >"${logs}/${part}" 2>&1 &
+    (set -euo pipefail; "${part}"; echo "(${SECONDS} s)") >"${logs}/${part}" 2>&1 &
     running[${part}]=$!
 done
 failed=()
