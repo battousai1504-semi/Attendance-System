@@ -14,6 +14,6 @@ on the setup page, so an old card keeps working.
 | `0006.mp3` | Something failed | Robot đang gặp lỗi. Nhờ cô kiểm tra giúp. |
 | `0007.mp3` | Capture starts; keep it to 3 seconds | Em nhìn vào robot nhé. Ba, hai, một. |
 | `0008.mp3` | No network for 3 minutes | Robot mất kết nối mạng, nhưng vẫn điểm danh bình thường. |
-| `0009.mp3` | Waiting for setup | Robot đang chờ cài đặt. Cô quét mã QR trên robot nhé. |
+| `0009.mp3` | Waiting for setup | Robot đang chờ cài đặt. Thầy cô quét mã QR trên robot nhé. |
 | `0010.mp3` | Capture did not work | Robot chưa thấy rõ mặt. Em đứng gần lại và nhìn thẳng nhé. |
 | `1001.mp3` … `1050.mp3` | Check-in of STT 1 … 50 | Xin chào [tên], bạn đã điểm danh thành công. |

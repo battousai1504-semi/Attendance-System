@@ -78,8 +78,8 @@ Vietnamese for everything a teacher sees.
 | First setup | join AP by typing a password, type `192.168.4.1/config`, save, restart, rejoin, type `192.168.4.1` | scan the QR sticker → phone opens the setup page by itself (captive portal) → ① Wi-Fi ② capture faces ③ Done; no restart in between |
 | Enrollment | press Capture at the right moment, one photo | page shows the next student; robot counts "3-2-1" and captures 3 photos automatically; Skip for absent students |
 | Daily use | (fixed in v3.2) sessions open themselves | unchanged: Mon–Fri timetable, no teacher action |
-| Seeing results | long dashboard full of technical terms | one screen: "Sáng nay 5A1: 28/30", absent list, one-tap **Có phép** with preset reasons; technical panels under "Quản trị" |
-| Login | lost when the browser closes, 6 h max | remembered on the device for 90 days, installable as a home-screen icon |
+| Seeing results | long dashboard full of technical terms | one screen that opens with "Vắng 3 em" and their names; one tap for **Nghỉ có phép** or **Em có mặt** (`docs/SPECIFICATION.md`, 3); technical panels on a separate installer page |
+| Login | lost when the browser closes, 6 h max | none: a private link behind a home-screen icon (`docs/SPECIFICATION.md`, 3.5) |
 | End-of-session email | "CSV attached" | body lists absent / late / excused names; CSV attached |
 | Robot status | one small LED | spoken status at boot ("đã sẵn sàng", "chưa có mạng, vẫn điểm danh") + red/green banner on the dashboard |
 | Wi-Fi changed | robot silently offline; hold BOOT 2.5 s | robot reopens the setup page by itself after 3 min without Wi-Fi; BOOT stays as a fallback |
@@ -125,7 +125,7 @@ Vietnamese for everything a teacher sees.
    so deleting anyone but the last student shifted the others' names.
    New voice lines to record: tracks 7-10 in `docs/voice-lines.md`.
 4. **Backend + dashboard** — module split, simplified teacher page,
-   remembered login, email summary. *Exit:* same Sheet, all backend tests
+   private link, email summary. *Exit:* same Sheet, all backend tests
    ported, deployed on staging.
 5. **Tools, docs, cleanup** — Python CLI, consolidated docs, delete
    `legacy/`, full acceptance run on hardware.
