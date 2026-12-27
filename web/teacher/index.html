@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1c4a3a">
+<meta name="format-detection" content="telephone=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Điểm danh">
+<title>Điểm danh</title>
+<link rel="icon" type="image/png" sizes="512x512" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><p class="class" id="class">Điểm danh</p><p id="when"></p></header>
+<main id="view" aria-live="polite"></main>
+<nav id="tabs" hidden><div>
+<button type="button" data-tab="today">Hôm nay</button>
+<button type="button" data-tab="class">Cả lớp</button>
+<button type="button" data-tab="past">Buổi trước</button>
+</div></nav>
+<div id="ask" role="dialog" aria-modal="true" aria-labelledby="ask-name" hidden></div>
+</body>
+</html>

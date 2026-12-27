@@ -41,7 +41,8 @@ export async function openPhone(url) {
     if (answer.result.exceptionDetails) throw new Error(JSON.stringify(answer.result.exceptionDetails));
     return answer.result.result.value;
   };
-  const text = () => run('document.querySelector("main").innerText + "\\n" + ($("lost").hidden ? "" : $("lost").innerText)');
+  const text = () => run(`[...document.querySelectorAll('main,#lost,#ask')]
+    .filter((part) => !part.hidden).map((part) => part.innerText).join('\\n')`);
   const phone = {
     errors, run, text,
     async see(wanted, timeout = 8000) {
