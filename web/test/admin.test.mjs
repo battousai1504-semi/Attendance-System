@@ -43,6 +43,7 @@ test('login, link, settings, sessions, CSV', async () => {
   await new Promise((resolve) => { site.listen(0, '127.0.0.1', resolve); });
   const phone = await openPhone(`http://127.0.0.1:${site.address().port}/`);
   try {
+    await phone.see('Đăng nhập');
     await phone.type('user', 'quantri');
     await phone.type('password', 'sai-mat-khau');
     await phone.tap('Đăng nhập');

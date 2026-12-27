@@ -248,6 +248,66 @@ test('an update keeps the open question and the place on the page', async (t) =>
   await gone('Không sửa gì');
 });
 
+test('a question left open over 12:30 is saved to the session it names', async (t) => {
+  await open(t, '2026-12-28T10:20:00', arrivals('10:20:00'));
+  await phone.see('Vắng 3 em');
+  await phone.tap('Cả lớp');
+  await tapIn('Phạm Minh Châu', 'Sửa');
+  await phone.see('Sửa điểm danh, sáng thứ Hai, 28/12');
+  server.setNow('2026-12-28T12:40:00');
+  await refresh();
+  await phone.see('Chưa đến');
+  await phone.tap('Có mặt');
+  await sleep(200);
+  assert.equal(lastMark()[4], 'AUTO-4A2-20261228-SANG:3');
+});
+
+test('the mark tells which list the teacher was looking at', async (t) => {
+  await open(t, '2026-12-28T07:20:00', (s) => { s.setNow('2026-12-28T07:20:00'); s.heartbeat(0); });
+  await phone.see('Đã đến 0 em');
+  server.setNow('2026-12-28T07:20:20');
+  server.batch([server.event(1, '2026-12-28T07:20:10')], 0);
+  server.setNow('2026-12-28T07:20:50');
+  await tapIn('Trần Văn An', 'Nghỉ có phép');
+  await phone.see('Đã đến 1 em');
+});
+
+test('past sessions load again by themselves after no internet', async (t) => {
+  await open(t, '2026-12-28T13:00:00', (s) => { arrivals()(s); s.setNow('2026-12-28T10:35:00'); s.heartbeat(0); s.job(); });
+  await phone.see('Đã đến 0 em');
+  net.offline = true;
+  await phone.tap('Buổi trước');
+  await phone.see('Chưa cập nhật được danh sách');
+  net.offline = false;
+  await refresh();
+  await phone.see('Vắng: Phạm Minh Châu');
+});
+
+test('a past session opened while a mark is still being saved', async (t) => {
+  await open(t, '2026-12-28T13:00:00', (s) => { arrivals()(s); s.setNow('2026-12-28T10:35:00'); s.heartbeat(0); s.job(); });
+  await phone.see('Đã đến 0 em');
+  await phone.tap('Buổi trước');
+  await phone.see('Vắng: Phạm Minh Châu');
+  net.delay = (asked) => (asked.type === 'teacher_mark' ? 900 : 0);
+  await phone.tap('Hôm nay');
+  await tapIn('Trần Văn An', 'Nghỉ có phép');
+  await phone.tap('Buổi trước');
+  await phone.see('Vắng: Phạm Minh Châu');
+  await phone.tap('Xem và sửa');
+  await phone.see('Đang mở danh sách');
+  await phone.see('Đỗ Quang Dũng', 3000);
+});
+
+test('a new link opened in the same tab', async (t) => {
+  await open(t, '2026-12-28T08:10:00', arrivals());
+  await phone.see('Vắng 3 em');
+  server.call('cancelTeacherLink', server.book, server.sheets.Links.rows[1][0], server.date('2026-12-28T08:10:00'));
+  await refresh();
+  await phone.see('Đường dẫn này không còn dùng được');
+  await phone.run(`location.hash = 's=${'A'.repeat(60)}&k=${server.link()}'`);
+  await phone.see('Vắng 3 em');
+});
+
 test('a cancelled link says whom to call; a bare page explains itself', async (t) => {
   await open(t, '2026-12-28T08:10:00', arrivals());
   await phone.see('Vắng 3 em');

@@ -44,7 +44,7 @@ test('the page during lessons', () => {
   const { view } = lessons().view();
   assert.deepEqual({ ...view, students: undefined }, {
     class_id: '4A2', kind: 'session', current: true, title: 'Sáng thứ Hai, 28/12', phase: 'lessons',
-    session_id: SANG, starts: '7:30', students: undefined,
+    session_id: SANG, starts: '7:30', students: undefined, as_of: Date.parse('2026-12-28T08:10:00+07:00'),
     robot: { trouble: false, last_contact: '8:10', sending: 0 },
     help: { name: 'anh Hải', phone: '0900 000 000' }, updated: '8:10',
   });

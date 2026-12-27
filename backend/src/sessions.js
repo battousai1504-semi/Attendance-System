@@ -2,7 +2,7 @@
  * a day off: cancelled without an email, and reopened if a delayed check-in
  * or a teacher's mark arrives after all. */
 
-function readSession(row, rowNumber) {
+function readSession(row, rowNumber, reportAddress) {
   const starts = asDate(row[4]);
   return {
     id: canonicalSessionId(row[0]),
@@ -12,7 +12,8 @@ function readSession(row, rowNumber) {
     starts: starts, late: asDate(row[5]), ends: asDate(row[6]),
     status: String(row[7] || '').toUpperCase(),
     device_id: String(row[8] || ''),
-    email: validReportEmail(row[10]) ? String(row[10]).trim() : '',
+    // The installer may correct or clear the address after a session opened.
+    email: reportAddress !== null ? reportAddress : validReportEmail(row[10]) ? String(row[10]).trim() : '',
     report_status: String(row[11] || ''),
     report_attempts: Number(row[14] || 0),
     report_retry: asDate(row[15]),
@@ -21,8 +22,9 @@ function readSession(row, rowNumber) {
 }
 
 function allSessions(book) {
+  const address = reportAddress_();
   return allDataRows(book.getSheetByName('Sessions'), V2_SCHEMAS.Sessions.length)
-    .map((row, index) => readSession(row, index + 2))
+    .map((row, index) => readSession(row, index + 2, address))
     .filter((session) => session.id && session.starts && session.late && session.ends);
 }
 
@@ -52,15 +54,25 @@ function sessionForNow(sessions, classId, now) {
   const day = schoolFormat(now, 'yyyy-MM-dd');
   if (!isSchoolDay(day) || !autoSessionsEnabled()) return null;
   const planned = timetableSession(classId, day, periodForNow(now));
-  return sessions.find((session) => session.id === planned.id) ||
-    sessions.find((session) => sessionOverlaps(session, classId, planned.starts, planned.ends)) ||
-    planned;
+  // One the installer held instead of a cancelled one comes first.
+  return sessions.find((session) => sessionOverlaps(session, classId, planned.starts, planned.ends)) ||
+    sessions.find((session) => session.id === planned.id) || planned;
 }
 
-/** Installer-configured REPORT_EMAIL, else the class's most recent recipient. */
-function defaultReportEmail(sessions, classId) {
-  const configured = PropertiesService.getScriptProperties().getProperty('REPORT_EMAIL');
-  if (validReportEmail(configured)) return String(configured).trim();
+/* Google lets anyone who opens the installer's page call every function of
+ * this project, except those whose name ends in "_". Functions that would
+ * give something away without a login have such a name. */
+
+/** The installer's address: '' for no reports, null if never set (v3). */
+function reportAddress_() {
+  const value = PropertiesService.getScriptProperties().getProperty('REPORT_EMAIL');
+  return value === null ? null : validReportEmail(value) ? value.trim() : '';
+}
+
+/** The installer's address, else the class's most recent recipient. */
+function defaultReportEmail_(sessions, classId) {
+  const address = reportAddress_();
+  if (address !== null) return address;
   const last = sessions.filter((session) => session.class_id === classId && session.email).pop();
   return last ? last.email : '';
 }
@@ -79,9 +91,7 @@ function storeSession(book, session, now, actor, reason) {
   ]);
 }
 
-/** robotLost is remembered with the session: later the robot's own row only
- * says when it was last seen, not that it was away during these lessons. */
-function setSessionStatus(book, session, status, now, actor, reason, robotLost) {
+function setSessionStatus(book, session, status, now, actor, reason) {
   const sheet = book.getSheetByName('Sessions');
   const before = session.status;
   sheet.getRange(session.row, 8).setValue(status);
@@ -90,11 +100,9 @@ function setSessionStatus(book, session, status, now, actor, reason, robotLost) 
     session.report_status = 'PENDING';
     sheet.getRange(session.row, 12).setValue('PENDING');
   }
-  const after = {status: status};
-  if (robotLost) after.robot_lost = true;
   appendAuditRow(book.getSheetByName('AuditLog'), [
     now, safeSheetText(actor), 'SESSION_STATUS_CHANGE', 'SESSION', session.id,
-    JSON.stringify({status: before}), JSON.stringify(after), safeSheetText(reason),
+    JSON.stringify({status: before}), JSON.stringify({status: status}), safeSheetText(reason),
   ]);
 }
 
@@ -111,7 +119,7 @@ function openTimetableSessions(book, now) {
       if (now < session.starts || now >= session.ends ||
           sessions.some((other) => other.id === session.id ||
             sessionOverlaps(other, classId, session.starts, session.ends))) return;
-      session.email = defaultReportEmail(sessions, classId);
+      session.email = defaultReportEmail_(sessions, classId);
       storeSession(book, session, now, 'SYSTEM', 'Created from school timetable');
       opened.push(session.id);
     });
@@ -130,8 +138,7 @@ function closeEndedSessions(book, now) {
       setSessionStatus(book, session, 'CANCELLED', now, 'SYSTEM',
         'Không có lượt điểm danh nào (ngày nghỉ?)');
     } else {
-      setSessionStatus(book, session, 'CLOSED', now, 'SYSTEM', 'Automatically closed at Ends At',
-        robotWasLost(records, session, now));
+      setSessionStatus(book, session, 'CLOSED', now, 'SYSTEM', 'Automatically closed at Ends At');
     }
   });
   return ended.map((session) => session.id);
@@ -140,10 +147,7 @@ function closeEndedSessions(book, now) {
 function lastStatusChange(auditRows, sessionId) {
   const row = auditRows.filter((entry) => String(entry[2]) === 'SESSION_STATUS_CHANGE' &&
     canonicalSessionId(entry[4]) === sessionId).pop();
-  if (!row) return null;
-  let after = {};
-  try { after = JSON.parse(String(row[6] || '{}')); } catch (error) {}
-  return {actor: String(row[1] || ''), at: asDate(row[0]), robot_lost: Boolean(after.robot_lost)};
+  return row ? {actor: String(row[1] || '')} : null;
 }
 
 function isDayOff(auditRows, session) {
@@ -154,7 +158,7 @@ function isDayOff(auditRows, session) {
 
 /** Turns an automatically cancelled session back into a normal one. */
 function reopenDayOff(book, session, now, reason) {
-  setSessionStatus(book, session, session.ends <= now ? 'CLOSED' : 'ACTIVE', now, 'SYSTEM', reason, true);
+  setSessionStatus(book, session, session.ends <= now ? 'CLOSED' : 'ACTIVE', now, 'SYSTEM', reason);
   // The two hours the email may wait for the robot start again.
   session.report_retry = now;
   book.getSheetByName('Sessions').getRange(session.row, 16).setValue(now);

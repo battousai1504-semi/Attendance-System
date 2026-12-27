@@ -11,9 +11,6 @@ const folder = process.argv[2];
 
 const scenes = {
   async 'Wi-Fi'({ phone, look }) {
-    // iPhones before iOS 16 do not have this function.
-    await phone.run('delete AbortSignal.timeout');
-
     // The network list, a wrong password, then the right one.
     await phone.see('Truong TH Kim Dong');
     await look('networks');

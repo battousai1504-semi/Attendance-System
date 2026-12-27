@@ -9,7 +9,7 @@ const RECENT_ROWS = 6000;
 
 /**
  * students: [{id, name, created}]   events: [{student_id, at, received}]
- * marks: {id: {status, at}}         lost: robot away since before lessons
+ * marks: {id: {status, at}}         lost: robot not watching as lessons began
  * Returns [{id, name, status, seen, marked, at}]; "seen" is the status
  * without the teacher's mark. Rules R1-R5 and R10 of the specification.
  */
@@ -108,10 +108,11 @@ function latestMarks(auditRows, sessionId) {
     const entity = plainCell(row[4]);
     if (String(row[2]) !== 'ATTENDANCE_OVERRIDE' || !entity.startsWith(prefix)) return;
     let status;
-    try { status = JSON.parse(String(row[6] || '{}')).status; } catch (error) { return; }
+    let asOf; // the time of the list the teacher was looking at
+    try { ({status, as_of: asOf} = JSON.parse(String(row[6] || '{}'))); } catch (error) { return; }
     const id = entity.slice(prefix.length);
     if (ATTENDANCE_STATUSES.includes(status)) {
-      marks[id] = {status: status, at: asDate(row[0]), reason: plainCell(row[7])};
+      marks[id] = {status: status, at: asDate(asOf || row[0]), reason: plainCell(row[7])};
     } else {
       delete marks[id];
     }
@@ -132,18 +133,29 @@ function deviceForSession(records, session) {
     .sort((left, right) => right.last_seen - left.last_seen)[0] || null;
 }
 
-/** True when the robot was out of contact since before lessons started. */
+/** True when the robot may have missed children: it was not watching when
+ * lessons started, or it was cut off then and has not sent everything yet. */
 function robotWasLost(records, session, now) {
   if (now < session.late) return false;
   const device = deviceForSession(records, session);
-  if (session.status === 'ACTIVE') {
-    return !device || !device.last_seen || device.last_seen < session.late;
+  if (!device || !device.last_seen) return true;
+  if (device.last_seen < session.late) {
+    return secondsApart(device.last_seen, now) > DEVICE_OFFLINE_AFTER_SECONDS;
   }
-  const change = lastStatusChange(records.audit, session.id);
-  if (!change || !change.robot_lost) return false;
-  // Back since, and everything it had recorded has arrived.
-  const delivered = sessionEvents(records.events, session).some((event) => event.received >= change.at);
-  return !(delivered && device && device.pending === 0);
+  const absence = robotAbsences(records.audit, device.id)
+    .find((entry) => entry.from < session.late && entry.to > session.late);
+  if (!absence) return false;
+  if (!absence.on_since || absence.on_since > session.late) return true;
+  return session.status === 'CLOSED' && device.pending !== 0 && !sentLaterCheckIn(records, device, session);
+}
+
+/** Robots send in order: a check-in from after the session means that all
+ * those from the session have arrived. */
+function sentLaterCheckIn(records, device, session) {
+  return records.events.some((row) => {
+    if (String(row[2]) !== device.id) return false;
+    try { return attendanceCellDate(row[6]) > session.ends; } catch (error) { return false; }
+  });
 }
 
 /** The class in one session: children with their status, and the robot. */

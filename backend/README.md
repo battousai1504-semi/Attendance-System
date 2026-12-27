@@ -17,11 +17,13 @@ repository.
 Use a **new, empty** Google Sheet, so the real one is never touched, and
 invented names.
 
-1. In the new Sheet: **Extensions → Apps Script**.
+1. In the new Sheet: **File → Settings**, time zone **(GMT+07:00) Ho Chi Minh**
+   (Google may show it as Bangkok or Hanoi). In another time zone every child
+   would be recorded at the wrong hour. Then **Extensions → Apps Script**.
 2. Paste `build/backend/Code.gs` over `Code.gs`. Add an HTML file named exactly
    `Dashboard` and paste `build/backend/Dashboard.html`.
-3. **Project Settings**: set the time zone to Ho Chi Minh, then add these
-   **Script Properties**:
+3. **Project Settings**: set the same time zone, then add these **Script
+   Properties**:
 
    | Property | Value |
    |---|---|
@@ -38,8 +40,10 @@ invented names.
    `provisionDashboardAccountFromProperties`, `installPhase2Automation`.
    The robot secret and the login are deleted from the properties once used.
    Then set `ALLOW_LEGACY_TOKEN` to `false`.
-5. Fill the `Students` tab: number, name, class, a ticked box under `Active`.
-   The number must be the child's number on the robot.
+5. Fill the `Students` tab: number, name, class, a ticked box under `Active`,
+   and today's date under `Created At`. The number must be the child's number on
+   the robot. For a child who joins later, the date keeps them from being
+   counted as missing in earlier sessions.
 6. **Deploy → New deployment → Web app**, execute as **Me**, access **Anyone**.
 7. Open the address ending in `/exec`. It must answer `"ok":true`.
 8. Open the same address with `?view=dashboard` added, log in, enter the report
@@ -55,7 +59,8 @@ the old ones first: they are needed to connect it to the real server again.
 Do this outside school hours. The Sheet keeps its columns; only a `Links` tab
 is added, with the first teacher's link.
 
-1. Make a copy of the Sheet as a backup.
+1. Make a copy of the Sheet as a backup. Look at **File → Settings**: if the time
+   zone is not GMT+07:00, stop. Changing it moves every time already stored.
 2. Paste both files, as in step 2 above.
 3. Run `installPhase2Automation` **straight away**. The timed jobs use the
    pasted code at once, and v3 had three of them where v4 has one.
@@ -63,6 +68,8 @@ is added, with the first teacher's link.
    deployment: the address would change, and the robots only know the old one.
 5. Check steps 7 and 8 above, then **Executions**: `closeExpiredSessions` must
    complete every five minutes.
+
+A robot with v4 firmware starts sending in groups within an hour.
 
 Later updates are the same.
 
@@ -72,8 +79,9 @@ Later updates are the same.
 2. Run `installPhase2Automation`, which brings back v3's three timed jobs.
 3. **Manage deployments → Edit** and choose the previous version.
 
-Check-ins, marks and sessions stay as they are. Teachers' links stop working
-until v4 is back. A robot with v4 firmware works with either server.
+Check-ins, marks and sessions stay as they are, but a mark that a teacher had
+taken back shows again: v3 does not know "Bấm nhầm, sửa lại". Teachers' links
+stop working until v4 is back. A robot with v4 firmware works with either server.
 
 ## Settings kept in Script Properties
 

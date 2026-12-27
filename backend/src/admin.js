@@ -4,6 +4,8 @@ const ADMIN_SESSIONS = 40;
 
 function adminData(book, now) {
   const properties = PropertiesService.getScriptProperties();
+  const sessions = allSessions(book);
+  const address = reportAddress_();
   return {
     classes: availableRosterClasses(book),
     links: readLinks(book).map((link) => ({
@@ -11,7 +13,7 @@ function adminData(book, now) {
       used: link.used ? schoolFormat(link.used, 'd/M/yyyy') : '',
     })),
     settings: {
-      email: properties.getProperty('REPORT_EMAIL') || '',
+      email: address !== null ? address : (sessions.filter((session) => session.email).pop() || {email: ''}).email,
       help_name: properties.getProperty('HELP_NAME') || '',
       help_phone: properties.getProperty('HELP_PHONE') || '',
     },
@@ -21,7 +23,7 @@ function adminData(book, now) {
       online: Boolean(device.last_seen) && now - device.last_seen <= DEVICE_OFFLINE_AFTER_SECONDS * 1000,
       last_seen: device.last_seen ? schoolFormat(device.last_seen, 'H:mm d/M/yyyy') : '',
     })),
-    sessions: allSessions(book).sort((left, right) => right.starts - left.starts).slice(0, ADMIN_SESSIONS)
+    sessions: sessions.sort((left, right) => right.starts - left.starts).slice(0, ADMIN_SESSIONS)
       .map((session) => ({
         id: session.id, class_id: session.class_id, title: sessionTitle(session),
         status: session.status, report: session.report_status,
@@ -98,7 +100,7 @@ function adminStartSession(token, input) {
       id: autoSessionId(classId, day, schoolFormat(starts, 'HHmm') + '-' + schoolFormat(now, 'HHmmss'))
         .replace(AUTO_SESSION_PREFIX, 'TAY-'),
       class_id: classId, day: day, period: requiredText(input, 'period', 24), starts: starts, late: late,
-      ends: ends, status: 'ACTIVE', device_id: '', email: defaultReportEmail(sessions, classId), report_status: '',
+      ends: ends, status: 'ACTIVE', device_id: '', email: defaultReportEmail_(sessions, classId), report_status: '',
     }, now, actor, 'Mở buổi bằng tay');
   });
 }
@@ -110,8 +112,7 @@ function adminSetSession(token, input) {
     const session = allSessions(book).find((entry) => entry.id === requiredText(input, 'id', 64));
     if (!session) throw new Error('unknown_session');
     if (session.status !== 'ACTIVE') throw new Error('session_not_active');
-    setSessionStatus(book, session, status, now, actor, '',
-      status === 'CLOSED' && robotWasLost(readRecords(book), session, now));
+    setSessionStatus(book, session, status, now, actor, '');
   });
 }
 

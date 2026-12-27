@@ -23,7 +23,8 @@ function linkWorks(link, now) {
 /** Returns the link once; it cannot be shown again. The part after # holds
  * this server's address and the key, and is never sent to the page's host. */
 function createTeacherLink(book, classId, name, now) {
-  const server = /\/macros\/s\/([A-Za-z0-9_-]+)\//.exec(ScriptApp.getService().getUrl() || '');
+  // Only /exec opens for teachers; /dev is the owner's test address.
+  const server = /\/s\/([A-Za-z0-9_-]+)\/exec$/.exec(ScriptApp.getService().getUrl() || '');
   if (!server) throw new Error('Deploy the web app first');
   let sheet = book.getSheetByName(LINKS_SHEET);
   if (!sheet) {

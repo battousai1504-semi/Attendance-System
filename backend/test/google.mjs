@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { build } from '../build.mjs';
 
+const OFFSETS = { 'Asia/Ho_Chi_Minh': '+07:00', 'Asia/Bangkok': '+07:00', 'America/Los_Angeles': '-08:00' };
 export const vn = (text) => Date.parse(`${text}+07:00`);
 
 class FakeSheet {
@@ -24,12 +25,13 @@ class FakeSheet {
   setFrozenRows() {}
   appendRow(row) { this.getRange(this.rows.length + 1, 1, 1, row.length).setValues([row]); }
   store(row, column, value) {
+    this.google.changed();
     while (this.rows.length < row) this.rows.push([]);
     let stored = value;
     if (typeof value === 'string' && !this.textColumns.has(column)) {
       if (value.startsWith("'")) stored = value.slice(1);
       const date = /^(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}:\d{2}))?$/.exec(stored);
-      if (date && row > 1) stored = new this.google.Date(`${date[1]}T${date[2] || '00:00:00'}+07:00`);
+      if (date && row > 1) stored = new this.google.Date(`${date[1]}T${date[2] || '00:00:00'}${OFFSETS[this.google.zone]}`);
     }
     this.rows[row - 1][column - 1] = stored;
   }
@@ -78,21 +80,25 @@ function source() {
   return loaded.code;
 }
 
-export function loadServer({ now = '2026-12-28T06:10:00', properties = {}, sheets = {} } = {}) {
+export function loadServer({ now = '2026-12-28T06:10:00', properties = {}, sheets = {}, zone = 'Asia/Ho_Chi_Minh' } = {}) {
   let clock = vn(now);
   class ServerDate extends Date {
     constructor(...args) { super(...(args.length ? args : [clock])); }
     static now() { return clock; }
   }
-  const google = { Date: ServerDate };
+  const google = { Date: ServerDate, zone };
   const state = {
     sheets, mail: [], triggers: [], cache: new Map(), properties: { ...properties },
-    lockFree: true, locks: 0, mailFails: false, flushes: 0,
+    lockFree: true, locks: 0, mailFails: false, unsaved: 0, savedAtRelease: true,
+    url: 'https://script.google.com/macros/s/AKfycbTESTdeployment_id-0123456789/exec',
   };
   const book = {
     getSheetByName: (name) => state.sheets[name] || null,
+    getSpreadsheetTimeZone: () => google.zone,
+    setSpreadsheetTimeZone(name) { google.zone = name; },
     insertSheet: (name) => (state.sheets[name] = new FakeSheet(name, google)),
   };
+  google.changed = () => { state.unsaved++; };
   const propertiesApi = {
     getProperty: (key) => state.properties[key] ?? null,
     setProperty(key, value) { state.properties[key] = String(value); return this; },
@@ -118,7 +124,7 @@ export function loadServer({ now = '2026-12-28T06:10:00', properties = {}, sheet
         everyMinutes(minutes) { this.minutes = minutes; return this; },
         create() { state.triggers.push({ minutes: this.minutes, getHandlerFunction: () => handler }); },
       }),
-      getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/AKfycbTESTdeployment_id-0123456789/exec' }),
+      getService: () => ({ getUrl: () => state.url }),
     },
     MailApp: {
       getRemainingDailyQuota: () => 100,
@@ -138,12 +144,12 @@ export function loadServer({ now = '2026-12-28T06:10:00', properties = {}, sheet
     SpreadsheetApp: {
       getActiveSpreadsheet: () => book,
       openById: () => book,
-      flush() { state.flushes++; },
+      flush() { state.unsaved = 0; },
     },
     LockService: {
       getScriptLock: () => ({
         tryLock() { state.locks++; return state.lockFree; },
-        releaseLock() {},
+        releaseLock() { state.savedAtRelease = state.unsaved === 0; },
       }),
     },
     Utilities: {
@@ -191,8 +197,8 @@ export const SECRET = 'abcdef0123456789abcdef0123456789';
 const PUPILS = ['Trần Văn An', 'Lê Thị Bình', 'Phạm Minh Châu', 'Đỗ Quang Dũng'];
 
 /** A migrated Sheet with one robot and class 4A2, ready at the given time. */
-export function classroom({ now, pupils = PUPILS, properties = {} } = {}) {
-  const server = loadServer({ now, properties: { REPORT_EMAIL: 'gv@example.com', ...properties } });
+export function classroom({ now, zone, pupils = PUPILS, properties = {} } = {}) {
+  const server = loadServer({ now, zone, properties: { REPORT_EMAIL: 'gv@example.com', ...properties } });
   server.call('migrateToV2');
   server.state.properties.ALLOW_LEGACY_TOKEN = 'false';
   server.state.properties.BOOTSTRAP_DEVICE_ID = 'robot-01';
@@ -213,8 +219,9 @@ export function classroom({ now, pupils = PUPILS, properties = {} } = {}) {
   server.batch = (events, pending = 0) => server.post({
     ...identity, type: 'attendance_batch', events, pending_events: pending,
   });
-  server.heartbeat = (pending = 0) => server.post({
-    ...identity, type: 'heartbeat', uptime_seconds: 100, rssi: -50, free_heap: 1, free_psram: 1,
+  // By default the robot has been switched on for days.
+  server.heartbeat = (pending = 0, uptime = 1000000) => server.post({
+    ...identity, type: 'heartbeat', uptime_seconds: uptime, rssi: -50, free_heap: 1, free_psram: 1,
     pending_events: pending, last_error: '',
   });
   server.link = (classId = '4A2') => server.call('createTeacherLink', server.book, classId, 'Điện thoại cô Lan',

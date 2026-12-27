@@ -6,8 +6,10 @@ import { classroom } from './google.mjs';
 function morning() {
   const server = classroom({ now: '2026-12-28T06:00:00' });
   server.job();
+  server.heartbeat(0);
   server.setNow('2026-12-28T07:42:00');
   server.batch([server.event(1, '2026-12-28T07:10:00'), server.event(2, '2026-12-28T07:41:00')], 0);
+  server.heartbeat(0);
   return server;
 }
 const at = (server, time, pending) => {
@@ -80,9 +82,9 @@ test('robot lost before lessons: the missing are "chưa rõ"', () => {
   at(server, '12:30:00');
   assert.equal(server.mail[0].subject, '4A2 sáng 28/12: chưa rõ 3 em');
   assert.match(server.mail[0].body, /Chưa rõ: Lê Thị Bình, Phạm Minh Châu, Đỗ Quang Dũng/);
-  // It stays unknown the next day, when the robot is back but has nothing to add.
+  // It stays unknown the next day, when somebody has plugged the robot in.
   server.setNow('2026-12-29T07:00:00');
-  server.heartbeat(0);
+  server.heartbeat(0, 60);
   const text = server.call('reportFor', server.book, 'AUTO-4A2-20261228-SANG', server.date('2026-12-29T07:00:00'));
   assert.match(text.subject, /chưa rõ 3 em/);
 });
@@ -95,6 +97,7 @@ test('internet cut from before lessons: the late delivery settles who was missin
   at(server, '10:35:00');
   server.setNow('2026-12-28T11:00:00');
   server.batch([server.event(2, '2026-12-28T07:20:00')], 1);
+  server.heartbeat(1);
   at(server, '11:01:00');
   assert.equal(server.mail.length, 0);
   server.batch([server.event(3, '2026-12-28T07:50:00')], 0);

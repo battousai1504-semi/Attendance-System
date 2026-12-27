@@ -47,6 +47,7 @@ function updateDevice(spreadsheet, auth, values) {
     sheet.appendRow(row);
     auth.row = sheet.getLastRow();
   }
+  noteAbsence(spreadsheet, auth.device_id, row, values.uptime_seconds, now);
   row[3] = now;
   if (values.firmware_version !== undefined) row[4] = safeSheetText(values.firmware_version);
   if (values.rssi !== undefined) row[5] = values.rssi;
@@ -62,6 +63,45 @@ function updateDevice(spreadsheet, auth, values) {
     row[15] = values.consecutive_failures;
   }
   sheet.getRange(auth.row, 1, 1, V2_SCHEMAS.Devices.length).setValues([row]);
+}
+
+function secondsApart(from, to) {
+  return (to - from) / 1000;
+}
+
+/** Records that a robot is back after a silence, and since when it has been
+ * switched on: that tells a power cut from an internet cut. If its first
+ * request does not say, the empty uptime makes the next heartbeat add it. */
+function noteAbsence(book, deviceId, row, uptime, now) {
+  const seen = asDate(row[3] || NaN);
+  const back = !seen || secondsApart(seen, now) > DEVICE_OFFLINE_AFTER_SECONDS;
+  const known = uptime !== undefined;
+  if (!back && !(known && row[9] === '')) return;
+  if (!known) row[9] = '';
+  appendAuditRow(book.getSheetByName('AuditLog'), [
+    now, deviceId, 'ROBOT_BACK', 'DEVICE', deviceId,
+    JSON.stringify(back ? {last_seen: seen ? seen.toISOString() : null} : {}),
+    JSON.stringify(known ? {on_since: new Date(now.getTime() - uptime * 1000).toISOString()} : {}), '',
+  ]);
+}
+
+/** The silences of a robot: [{from, to, on_since}]. */
+function robotAbsences(auditRows, deviceId) {
+  const absences = [];
+  auditRows.forEach((row) => {
+    if (String(row[2]) !== 'ROBOT_BACK' || plainCell(row[4]) !== deviceId) return;
+    let before = {};
+    let after = {};
+    try { [before, after] = [JSON.parse(row[5]), JSON.parse(row[6])]; } catch (error) { return; }
+    if (before.last_seen !== undefined) {
+      absences.push({from: new Date(before.last_seen || 0), to: asDate(row[0]), on_since: null});
+    }
+    const since = after.on_since && new Date(after.on_since);
+    absences.forEach((absence) => {
+      if (since && !absence.on_since && since <= absence.to) absence.on_since = since;
+    });
+  });
+  return absences;
 }
 
 function handleHeartbeat(payload, auth, spreadsheet) {

@@ -16,7 +16,7 @@ h1{font-size:1.4rem;line-height:1.25;margin:4px 0 10px}
 p{margin:0 0 12px}
 small{font-size:1rem}
 button,input{font:inherit;color:inherit}
-nav{display:flex;gap:8px;margin:0 0 14px}
+nav{display:flex;margin:0 0 14px}
 nav button{flex:1;min-width:0;min-height:68px;padding:4px;border:2px solid var(--line);border-radius:14px;background:#fff;color:var(--soft);font-weight:600;font-size:.96rem;line-height:1.2}
 nav button.done{border-color:var(--ok);background:var(--okbg);color:var(--ok)}
 nav button.done::after{content:" ✓"}
@@ -28,13 +28,13 @@ section{background:#fff;border:2px solid var(--line);border-radius:18px;padding:
 .big.danger{border-color:var(--bad);background:#fff;color:var(--bad)}
 button:disabled{opacity:.5}
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:4px solid #e09a00;outline-offset:2px}
-.net{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:68px;margin:10px 0 0;padding:10px 14px;border:2px solid var(--board);border-radius:14px;background:#fff;font-weight:700;line-height:1.25;text-align:left}
+.net{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:68px;margin:10px 0 0;padding:10px 14px;border:2px solid var(--board);border-radius:14px;background:#fff;font-weight:700;line-height:1.25;text-align:left}
 .net span:first-child{overflow-wrap:anywhere}
 .net small{color:var(--soft);font-weight:500;white-space:nowrap}
 label{display:block;font-weight:600;margin:14px 0 6px}
 input:not([type=checkbox]){width:100%;min-height:64px;padding:10px 14px;border:2px solid var(--soft);border-radius:12px;background:#fff}
 ::file-selector-button{font:inherit}
-.check{display:flex;align-items:center;gap:12px;min-height:64px}
+.check{display:flex;align-items:center;min-height:64px}
 .check input{width:32px;height:32px}
 .note{padding:14px 16px;border-radius:14px;margin:12px 0 0;font-weight:600}
 .note.ok{background:var(--okbg);color:var(--ok)}
@@ -46,20 +46,22 @@ input:not([type=checkbox]){width:100%;min-height:64px;padding:10px 14px;border:2
 .who b{display:block;font-size:1.6rem;line-height:1.25;overflow-wrap:anywhere}
 #stage{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:170px;margin-top:10px;border-radius:16px;background:var(--okbg);text-align:center;padding:14px;font-size:1.1rem;line-height:1.35;font-weight:600}
 #count{font-size:4rem;line-height:1;font-weight:800;color:var(--board)}
-.dots{display:flex;gap:12px;margin-top:12px}
+.dots{display:flex;margin-top:12px}
 .dots i{width:28px;height:28px;border-radius:50%;border:3px solid var(--board)}
 .dots i.on{background:var(--board)}
 #list{list-style:none;margin:8px 0 0;padding:0}
-#list button{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 8px;border:0;border-bottom:2px solid var(--line);background:none;line-height:1.25;text-align:left}
+#list button{display:flex;align-items:center;width:100%;min-height:64px;padding:10px 8px;border:0;border-bottom:2px solid var(--line);background:none;line-height:1.25;text-align:left}
 #list button.now{background:var(--okbg);font-weight:700}
 #list .mark{width:26px;flex:none;text-align:center}
 #list .done .mark{color:var(--ok);font-weight:800}
-.row{display:flex;gap:10px}
-.row>*{flex:1;min-width:0;margin:0}
+.row{display:flex}
+.row>*{flex:1;min-width:0;margin-top:0}
 details{margin-top:18px}
 summary{min-height:64px;padding:16px 0;font-weight:600;cursor:pointer}
 details hr{border:0;border-top:2px solid var(--line);margin:18px 0}
 #lost{position:fixed;left:0;right:0;bottom:0;padding:18px;border-top:4px solid var(--bad);background:var(--badbg);color:var(--bad);text-align:center;font-weight:700}
+/* Old iPhones do not know "gap". */
+nav>*+*,.dots>*+*,.row>*+*,.net>*+*,.check>*+*,#list button>*+*{margin-left:10px}
 </style>
 </head>
 <body>
@@ -183,6 +185,12 @@ const HINTS = {
   not_saved: 'Robot chưa lưu được ảnh. Hãy chụp lại.',
 };
 
+/* replaceChildren would need iOS 14. */
+function fill(node, ...parts) {
+  node.textContent = '';
+  node.append(...parts);
+}
+
 /* ---- talking to the robot ---- */
 async function call(path, body) {
   const options = body === undefined ? {} : {
@@ -260,7 +268,7 @@ function openWifi(change) {
 }
 async function scan() {
   $('rescan').disabled = true;
-  $('nets').replaceChildren();
+  fill($('nets'));
   $('wifiLead').textContent = 'Đang tìm Wi-Fi… (khoảng 5 giây)';
   let networks = [];
   try { networks = (await call('/api/networks')).networks; } catch (error) { /* shown below */ }
@@ -363,7 +371,7 @@ function drawFaces() {
     drawCapture(now);
   }
   const list = $('list');
-  list.replaceChildren(...students.map((s) => {
+  fill(list, ...students.map((s) => {
     const item = document.createElement('li');
     const button = document.createElement('button');
     button.type = 'button';
@@ -407,7 +415,7 @@ function stage(text, count, photos) {
   document.querySelectorAll('#dots i').forEach((dot, i) => dot.classList.toggle('on', i < photos));
 }
 function buttons(items) {
-  $('buttons').replaceChildren(...items.map(([text, action, kind]) => {
+  fill($('buttons'), ...items.map(([text, action, kind]) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'big ' + (kind || '');

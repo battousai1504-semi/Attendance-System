@@ -23,6 +23,7 @@
 #define OUTBOX_CAPACITY  500
 #define HEARTBEAT_S      60
 #define IDLE_POLL_MS     5000
+#define TRY_GROUPS_AGAIN_S 3600
 
 static const char *TAG = "uploader";
 
@@ -37,6 +38,7 @@ static struct {
     outbox_event_t *events; /* the group being sent, in PSRAM */
     char *request;
     bool one_by_one;        /* the server is older and takes no groups */
+    int64_t try_groups_at;  /* it may have been updated by then */
     /* Telemetry reported by the next heartbeat. */
     uint32_t failures;
     uint32_t reported_failures;
@@ -108,6 +110,7 @@ static int send_events(int count, int waiting)
     if (answered && !s.one_by_one && strstr(response.body, "unknown_request_type") != NULL) {
         ESP_LOGW(TAG, "Older server: sending one at a time");
         s.one_by_one = true;
+        s.try_groups_at = clock_monotonic_s() + TRY_GROUPS_AGAIN_S;
         return send_events(1, waiting);
     }
     note_failure("attendance", error, response.http_status);
@@ -159,6 +162,7 @@ static bool send_heartbeat(void)
 /* Uploads the oldest events and removes them once acknowledged. */
 static bool drain_group(void)
 {
+    if (s.one_by_one && clock_monotonic_s() >= s.try_groups_at) s.one_by_one = false;
     lock();
     const int count = outbox_peek(&s.outbox, s.events, CLOUD_BATCH_EVENTS);
     const int waiting = outbox_count(&s.outbox);

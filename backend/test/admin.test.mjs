@@ -10,6 +10,7 @@ function office(now = '2026-12-28T08:10:00') {
   server.token = server.call('loginDashboard', 'quantri', 'test-only-password').token;
   server.setNow('2026-12-28T07:42:00');
   server.batch([server.event(1, '2026-12-28T07:10:00'), server.event(2, '2026-12-28T07:41:00')], 0);
+  server.heartbeat(0);
   server.setNow(now);
   server.admin = (name, ...args) => server.call(name, server.token, ...args);
   return server;

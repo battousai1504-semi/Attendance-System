@@ -37,10 +37,10 @@ function robotView(device, session, now) {
   };
 }
 
-function sessionView(book, classId, chosen, now) {
+function sessionView_(book, classId, chosen, now) {
   const properties = PropertiesService.getScriptProperties();
   const base = {
-    class_id: classId, current: chosen.current, updated: schoolFormat(now, 'H:mm'),
+    class_id: classId, current: chosen.current, updated: schoolFormat(now, 'H:mm'), as_of: now.getTime(),
     help: {name: properties.getProperty('HELP_NAME') || '', phone: properties.getProperty('HELP_PHONE') || ''},
   };
   const session = chosen.session;
@@ -70,7 +70,7 @@ function sessionView(book, classId, chosen, now) {
 
 function teacherView(book, link, payload, now) {
   const chosen = teacherSession(allSessions(book), link.class_id, optionalText(payload, 'session_id', 64), now);
-  return {view: sessionView(book, link.class_id, chosen, now)};
+  return {view: sessionView_(book, link.class_id, chosen, now)};
 }
 
 function teacherHistory(book, link, payload, now) {
@@ -97,6 +97,7 @@ function teacherHistory(book, link, payload, now) {
 function teacherMark(book, link, payload, now) {
   const status = requiredText(payload, 'status', 16);
   const ids = payload.student_ids;
+  const asOf = Math.min(optionalIntegerField(payload, 'as_of', 0, 1e15) || now.getTime(), now.getTime());
   if (![...ATTENDANCE_STATUSES, 'CLEAR'].includes(status) ||
       !Array.isArray(ids) || ids.length < 1 || ids.length > 100) {
     throw new ApiError('invalid_schema', false);
@@ -114,7 +115,7 @@ function teacherMark(book, link, payload, now) {
       reopenDayOff(book, session, now, 'Giáo viên điểm danh');
     }
     if (!session.row) {
-      session.email = defaultReportEmail(sessions, link.class_id);
+      session.email = defaultReportEmail_(sessions, link.class_id);
       if (session.ends <= now) {
         session.status = 'CLOSED';
         session.report_status = session.email ? 'PENDING' : '';
@@ -126,10 +127,10 @@ function teacherMark(book, link, payload, now) {
     sheet.getRange(first, 5, ids.length, 1).setNumberFormat('@');
     sheet.getRange(first, 1, ids.length, V2_SCHEMAS.AuditLog.length).setValues(ids.map((id) => [
       now, safeSheetText(link.name), 'ATTENDANCE_OVERRIDE', 'SESSION_STUDENT', session.id + ':' + id, '{}',
-      JSON.stringify({status: status === 'CLEAR' ? null : status}), '',
+      JSON.stringify({status: status === 'CLEAR' ? null : status, as_of: asOf}), '',
     ]));
     SpreadsheetApp.flush();
-    return {view: sessionView(book, link.class_id, chosen, now)};
+    return {view: sessionView_(book, link.class_id, chosen, now)};
   } finally {
     lock.releaseLock();
   }

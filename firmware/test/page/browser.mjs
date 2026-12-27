@@ -7,6 +7,13 @@ import path from 'node:path';
 const CANDIDATES = [process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium',
   '/usr/bin/chromium-browser'];
 
+// Teachers' phones can be old: iPhones that stop at iOS 12 have none of these.
+const OLD_PHONE = `delete Element.prototype.replaceChildren; delete Document.prototype.replaceChildren;
+  delete AbortSignal.timeout; delete AbortSignal.any; delete window.structuredClone;
+  delete Array.prototype.at; delete String.prototype.at; delete String.prototype.replaceAll;
+  delete Array.prototype.findLast; delete Object.hasOwn; delete Promise.any; delete Promise.allSettled;
+  delete String.prototype.matchAll; delete window.ResizeObserver;`;
+
 export async function openPhone(url) {
   const chrome = CANDIDATES.find((file) => file && fs.existsSync(file));
   if (!chrome) return null;
@@ -34,6 +41,7 @@ export async function openPhone(url) {
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: OLD_PHONE });
   await send('Page.navigate', { url });
 
   const run = async (expression) => {

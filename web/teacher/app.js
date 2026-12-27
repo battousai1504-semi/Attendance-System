@@ -85,6 +85,10 @@ function show(view) {
 
 async function refresh() {
   if (!link || saving || queue.length) return;
+  if (tab === 'past' && !past && !history) {
+    await loadHistory();
+    return;
+  }
   const started = changes;
   const session = past ? past.session_id : '';
   try {
@@ -116,11 +120,12 @@ async function openPast(session) {
 
 /* ---- marks ---- */
 
-function mark(ids, status) {
-  const session = shown().session_id;
+/* view: the list the teacher was looking at. It may have been replaced since. */
+function mark(ids, status, view = shown()) {
+  const session = view.session_id;
   const others = (item) => item.session !== session || !item.ids.some((id) => ids.includes(id));
   failed = failed.filter(others);
-  queue.push({ session, ids, status });
+  queue.push({ session, ids, status, as_of: view.as_of });
   changes++;
   draw();
   save();
@@ -134,7 +139,7 @@ async function save() {
     let answer = null;
     for (let attempt = 0; !answer; attempt++) {
       try {
-        answer = await ask('teacher_mark', { session_id: item.session, student_ids: item.ids, status: item.status });
+        answer = await ask('teacher_mark', { session_id: item.session, student_ids: item.ids, status: item.status, as_of: item.as_of });
       } catch (error) {
         if (error.code === 'link_invalid') problem = 'link';
         if (error.final || attempt >= RETRY_MS.length) break;
@@ -152,6 +157,7 @@ async function save() {
     draw();
   }
   saving = false;
+  if (past && !past.students) refresh(); // opened meanwhile
 }
 
 function retry(item) {
@@ -185,6 +191,12 @@ function el(tag, className, ...content) {
   if (className) node.className = className;
   node.append(...content.filter((part) => part !== null && part !== undefined && part !== false));
   return node;
+}
+
+/* replaceChildren would need iOS 14. */
+function fill(node, ...parts) {
+  node.textContent = '';
+  node.append(...parts);
 }
 
 function button(text, onclick, className = '') {
@@ -343,7 +355,7 @@ function problemCard() {
     return el('div', 'alarm', el('b', '', 'Đường dẫn này không còn dùng được'),
       el('p', '', 'Xin gọi để được gửi đường dẫn mới.'), callButton());
   }
-  const again = button('Thử lại', () => (tab === 'past' && !past ? loadHistory() : refresh()), 'main');
+  const again = button('Thử lại', refresh, 'main');
   return shown()
     ? el('div', 'alarm', el('b', '', 'Chưa cập nhật được danh sách'), el('p', '', 'Xem điện thoại có mạng không.'), again)
     : el('div', 'alarm', el('b', '', 'Không mở được danh sách'), el('p', '', 'Xem điện thoại có mạng không, rồi bấm “Thử lại”.'), again);
@@ -373,7 +385,7 @@ function draw() {
     else parts.push(...(tab === 'class' ? drawClass(today) : drawToday(today)));
   }
   if (locked) $('ask').hidden = true;
-  main.replaceChildren(...parts.filter(Boolean));
+  fill(main, ...parts.filter(Boolean));
   restore(place);
 }
 
@@ -402,14 +414,15 @@ function question(child) {
   const close = () => { box.hidden = true; };
   const name = el('p', 'name', child.name);
   name.id = 'ask-name';
-  const title = shown().title;
+  const view = shown();
+  const title = view.title;
   const body = el('div', '', el('p', '', `Sửa điểm danh, ${title[0].toLowerCase()}${title.slice(1)}`), name,
     ...ANSWERS.map(([status, words]) => {
-      const node = button((child.status === status ? '✓ ' : '') + words, () => { close(); mark([child.id], status); });
+      const node = button((child.status === status ? '✓ ' : '') + words, () => { close(); mark([child.id], status, view); });
       node.setAttribute('aria-pressed', child.status === status);
       return node;
     }), button('Không sửa gì, quay lại', close, 'close'));
-  box.replaceChildren(body);
+  fill(box, body);
   box.hidden = false;
   box.scrollTop = 0;
   body.querySelector('button').focus();
@@ -425,6 +438,7 @@ function go(next) {
 
 document.querySelectorAll('nav button').forEach((node) => { node.onclick = () => go(node.dataset.tab); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+window.addEventListener('hashchange', () => location.reload()); // another link in the same tab
 setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
 draw();
 refresh();

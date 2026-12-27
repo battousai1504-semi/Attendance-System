@@ -13,7 +13,9 @@ function closeExpiredSessions() {
     const closed = closeEndedSessions(book, now);
     const opened = openTimetableSessions(book, now);
     SpreadsheetApp.flush();
-    return {ok: true, closed: closed, opened: opened, reports: sendDueReports(book, now)};
+    const reports = sendDueReports(book, now);
+    SpreadsheetApp.flush();
+    return {ok: true, closed: closed, opened: opened, reports: reports};
   } finally {
     lock.releaseLock();
   }

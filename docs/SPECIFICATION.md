@@ -117,13 +117,13 @@ link was cancelled, it says so and shows whom to call.
 | R1 | Until lessons start, a missing child is "chưa đến", never "vắng". |
 | R2 | A child who checked in by 07:30 (14:00) is present, later is late. The first check-in counts, by the robot's clock. |
 | R3 | If the teacher marked a child absent or excused, and a check-in reaches the server **after** that, the check-in wins: the child is present or late. |
-| R4 | Every other mark by the teacher stays: "Có mặt" and "Đi trễ" always, and "vắng" or "có phép" given when the check-in was already on the page. A repeated check-in changes nothing. |
+| R4 | Every other mark by the teacher stays: "Có mặt" and "Đi trễ" always, and "vắng" or "có phép" given when the check-in was already on the page the teacher was looking at. A repeated check-in changes nothing. |
 | R5 | "Bấm nhầm, sửa lại" removes the teacher's mark; the child returns to what the robot saw. |
 | R6 | A tap shows at once and is saved in the background. If it is not saved, the card says "Chưa lưu được" with a button to try again. |
 | R7 | The page updates about every minute while it is open. An update never moves the page while the teacher is reading or has a question open. |
-| R8 | A session with no check-ins and no marks is treated as a day off: no email. If a delayed check-in or a mark arrives later that day, it becomes a normal session again. A session the installer cancelled stays cancelled. |
+| R8 | A session with no check-ins and no marks is treated as a day off: no email. If a delayed check-in or a mark arrives later, it becomes a normal session again. A session the installer cancelled stays cancelled. |
 | R9 | The same child in front of the robot again within 60 seconds is not recorded twice. If it does happen (after a power cut without internet), the first one counts. |
-| R10 | If the robot lost contact before lessons started, or nobody has checked in, unmarked children are "chưa rõ", never "vắng". |
+| R10 | If the robot was not watching when lessons started, or nobody has checked in, unmarked children are "chưa rõ", never "vắng". Out of contact for 3 minutes counts as not watching. Once it is back, it says how long it has been switched on: after a power cut the children stay "chưa rõ", after an internet cut the robot saw everyone and the rest are "vắng". |
 | R11 | Every change is kept with its time and author. Nothing the robot recorded is ever deleted. |
 
 ## 5. The end-of-session email

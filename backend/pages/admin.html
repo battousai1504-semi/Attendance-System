@@ -124,6 +124,12 @@ async function act(control, name, args, done) {
   }
 }
 
+/* replaceChildren would need iOS 14. */
+function fill(node, ...parts) {
+  node.textContent = '';
+  node.append(...parts);
+}
+
 function el(tag, className, ...content) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -140,7 +146,7 @@ function button(text, onclick) {
 
 function options(select, values) {
   const chosen = select.value;
-  select.replaceChildren(...values.map((value) => new Option(value, value, false, value === chosen)));
+  fill(select, ...values.map((value) => new Option(value, value, false, value === chosen)));
 }
 
 function draw(data) {
@@ -151,7 +157,7 @@ function draw(data) {
   $('email').value = data.settings.email;
   $('help-name').value = data.settings.help_name;
   $('help-phone').value = data.settings.help_phone;
-  $('links').replaceChildren(...data.links.map((link) => el('li', '',
+  fill($('links'), ...data.links.map((link) => el('li', '',
     el('b', '', `${link.name}, lớp ${link.class_id}`),
     el('span', 'soft', link.used ? `. Dùng lần cuối ${link.used}. ` : '. Chưa dùng. '),
     link.works ? el('div', '', button('Hủy đường dẫn', (node) => {
@@ -159,14 +165,14 @@ function draw(data) {
         act(node, 'adminCancelLink', [token, link.id], 'Đã hủy đường dẫn.');
       }
     })) : el('span', 'off', 'Không còn dùng được'))));
-  $('robots').replaceChildren(...data.robots.map((robot) => el('li', '',
+  fill($('robots'), ...data.robots.map((robot) => el('li', '',
     el('b', '', robot.id), ' ',
     el('span', robot.online ? 'on' : 'off', !robot.enabled ? 'Đã tắt' : robot.online ? 'Đang kết nối' : 'Mất liên lạc'),
     el('p', 'soft', [`Liên lạc cuối: ${robot.last_seen || 'chưa có'}`, `phiên bản ${robot.version || '?'}`,
       robot.rssi === null ? '' : `sóng ${robot.rssi} dBm`,
       robot.pending === null ? '' : `chờ gửi ${robot.pending}`,
       robot.last_error ? `lỗi gần nhất: ${robot.last_error}` : ''].filter(Boolean).join(', ')))));
-  $('sessions').replaceChildren(...data.sessions.map((session) => {
+  fill($('sessions'), ...data.sessions.map((session) => {
     const change = (text, status, done) => button(text, (node) => {
       if (confirm(`${text}: ${session.class_id}, ${session.title}?`)) {
         act(node, 'adminSetSession', [token, { id: session.id, status }], done);

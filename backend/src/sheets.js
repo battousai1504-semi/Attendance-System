@@ -114,11 +114,26 @@ function applyV2SheetPlan(spreadsheet, plan, expectedHeaders) {
   }
 }
 
+/** The Sheet reads the times it is given in its own time zone. Changing that
+ * later would move every time already stored, so only an unused Sheet is. */
+function requireSchoolTimeZone(spreadsheet) {
+  // Google has several names for the same clock, such as Asia/Bangkok.
+  const clock = (zone) => Utilities.formatDate(new Date(), zone, 'yyyy-MM-dd HH:mm');
+  if (clock(spreadsheet.getSpreadsheetTimeZone()) === clock(SCHOOL_TIME_ZONE)) return;
+  const used = Object.keys(V2_SCHEMAS).some((name) => {
+    const sheet = spreadsheet.getSheetByName(name);
+    return sheet && sheet.getLastRow() > 1;
+  });
+  if (used) throw new Error('The Sheet has another time zone than the school; see backend/README.md');
+  spreadsheet.setSpreadsheetTimeZone(SCHOOL_TIME_ZONE);
+}
+
 function migrateToV2() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) throw new Error('Could not acquire migration lock');
   try {
     const spreadsheet = getConfiguredSpreadsheet();
+    requireSchoolTimeZone(spreadsheet);
     const plans = Object.keys(V2_SCHEMAS).map((sheetName) => {
       return planV2Sheet(spreadsheet, sheetName, V2_SCHEMAS[sheetName]);
     });
