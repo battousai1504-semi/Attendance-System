@@ -17,7 +17,10 @@ firmware_host_tests() {
 }
 setup_page() { node "${repo}/firmware/test/page/test_page.mjs"; }
 server() { node --test --test-reporter=dot "${repo}"/backend/test/*.test.mjs; }
-web_pages() { node --test --test-reporter=dot "${repo}"/web/test/*.test.mjs; }
+# The slow tests run apart from the others; the same words pick and skip them.
+slow_web="no internet"
+web_pages() { node --test --test-reporter=dot --test-skip-pattern="${slow_web}" "${repo}"/web/test/*.test.mjs; }
+web_pages_slow() { node --test --test-reporter=dot --test-name-pattern="${slow_web}" "${repo}/web/test/teacher.test.mjs"; }
 # The deployed server stays v3 until the new one is installed.
 v3_legacy() {
     bash "${repo}/legacy/tests/host/run_tests.sh" >/dev/null 2>&1
@@ -26,7 +29,7 @@ v3_legacy() {
 }
 
 node "${repo}/backend/build.mjs" >/dev/null
-parts=(firmware_host_tests setup_page server web_pages)
+parts=(firmware_host_tests setup_page server web_pages web_pages_slow)
 [[ "${1:-}" == "--v4-only" ]] || parts+=(v3_legacy)
 declare -A running
 for part in "${parts[@]}"; do

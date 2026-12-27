@@ -133,7 +133,11 @@ Vietnamese for everything a teacher sees.
    Script tạo", with a "Báo cáo sai phạm" link; the page cannot remove it.
    The link parameters `c` and `sid` are reserved by Google and break the page.
    A page on another site can POST to the server as `text/plain` and read the
-   JSON answer (1.2 to 1.9 s). Where the page is hosted is the user's decision.
+   JSON answer (1.2 to 1.9 s). So the teacher's page goes on GitHub Pages.
+   Code complete 2026-12-27: server, teacher's page, installer's page, group
+   upload from the robot, setup page in the same look. Still open: publishing
+   the page, a trial server (`backend/README.md`), the icon on a real iPhone
+   and Android phone, and group upload from a real robot.
 5. **Tools, docs, cleanup** — Python CLI, consolidated docs, delete
    `legacy/`, full acceptance run on hardware.
 
@@ -146,8 +150,8 @@ with an on-board check.
    shown as a clickable mock-up first. Plans go in `docs/plans/`.
 2. **Build**: a failing test first, then the smallest change that passes.
    No option, layer or dependency that no requirement asks for.
-3. **Screens**: checked for older users: body text 19 px or more, buttons 56 px
-   or more, contrast 4.5:1, never colour alone, every error says what to do
+3. **Screens**: checked for older users: body text 20 px or more, buttons 64 px
+   or more, contrast 7:1, never colour alone, every error says what to do
    next, undo instead of "are you sure?" where the action is reversible.
 4. **Review**: one review of the whole phase, then `scripts/test.sh`.
 5. **Claims**: "works" needs a test run or a robot log behind it. What was
