@@ -135,9 +135,10 @@ Vietnamese for everything a teacher sees.
    A page on another site can POST to the server as `text/plain` and read the
    JSON answer (1.2 to 1.9 s). So the teacher's page goes on GitHub Pages.
    Code complete 2026-12-27: server, teacher's page, installer's page, group
-   upload from the robot, setup page in the same look. Still open: publishing
-   the page, a trial server (`backend/README.md`), the icon on a real iPhone
-   and Android phone, and group upload from a real robot.
+   upload from the robot, setup page in the same look. The page was
+   published the same day on the `gh-pages` branch, which holds only the files
+   of `web/teacher/`. Still open: a trial server (`backend/README.md`), the
+   icon on a real iPhone and Android phone, and group upload from a real robot.
 5. **Tools, docs, cleanup** — Python CLI, consolidated docs, delete
    `legacy/`, full acceptance run on hardware.
 
