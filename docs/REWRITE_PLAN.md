@@ -144,8 +144,14 @@ Vietnamese for everything a teacher sees.
    flashed without an erase, kept its Wi-Fi, faces and class, and was moved to
    the trial server through the setup page (details tested and saved in 8 s).
    Five check-ins of enrolled test faces reached the Sheet once each, 6 s per
-   upload, the last two as one group. They were outside school hours, so still
-   open: robot check-ins during a session, seen on the teacher's page.
+   upload, the last two as one group. In a session opened by hand, three more
+   showed on the teacher's page and on the user's phone, the third as late.
+   The robot lost power a minute before that session ended; the report waited
+   two hours and went out with the warning that the list may be incomplete.
+   Some faces took 7 to 11 s and one was missed in 12 s. A build that logged
+   every look recognised 15 of 15 pictures of three faces in 1.4 to 2.9 s with
+   no wrong match (571 to 914 per mille, needed: 460), so the delay did not
+   come back; the robot had been moved in between. Cause not proven.
    Not run: a real internet cut on this version (the owner skipped it, as the
    classroom always has Wi-Fi). The host tests cover only the stored queue,
    not the reconnect; phase 2 checked waiting check-ins on the board.
