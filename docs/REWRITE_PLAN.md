@@ -143,7 +143,11 @@ Vietnamese for everything a teacher sees.
    morning session closed and its report was sent by email. The robot was
    flashed without an erase, kept its Wi-Fi, faces and class, and was moved to
    the trial server through the setup page (details tested and saved in 8 s).
-   Still open: check-ins, single and in a group, from the real robot.
+   Five check-ins of enrolled test faces reached the Sheet once each, 6 s per
+   upload, the last two as one group. They were outside school hours, so still
+   open: robot check-ins during a session, seen on the teacher's page.
+   Not run: a real internet cut on this version (the owner skipped it, as the
+   classroom always has Wi-Fi); the host tests cover it.
 5. **Tools, docs, cleanup** — Python CLI, consolidated docs, delete
    `legacy/`, full acceptance run on hardware.
 
