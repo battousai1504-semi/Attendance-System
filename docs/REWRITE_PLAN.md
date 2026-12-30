@@ -156,8 +156,10 @@ Vietnamese for everything a teacher sees.
    classroom always has Wi-Fi). The host tests cover only the stored queue,
    not the reconnect; phase 2 checked waiting check-ins on the board.
    The same day the owner made the trial Sheet the main one, so the old v3
-   Sheet is not updated: it only ever held test data. Next: replace class TEST
-   by the real class, in the Sheet and on the robot.
+   Sheet is not updated: it only ever held test data. The real class
+   (29 children) then replaced class TEST in the Sheet and on the robot, whose
+   test faces were erased. Next: a teacher's link for the class, a check of the
+   29 spoken greetings, and enrolling the children.
 5. **Tools, docs, cleanup** — Python CLI, consolidated docs, delete
    `legacy/`, full acceptance run on hardware.
 
