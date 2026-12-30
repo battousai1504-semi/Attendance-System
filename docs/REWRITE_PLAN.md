@@ -137,8 +137,13 @@ Vietnamese for everything a teacher sees.
    Code complete 2026-12-27: server, teacher's page, installer's page, group
    upload from the robot, setup page in the same look. The page was
    published the same day on the `gh-pages` branch, which holds only the files
-   of `web/teacher/`. Still open: a trial server (`backend/README.md`), the
-   icon on a real iPhone and Android phone, and group upload from a real robot.
+   of `web/teacher/`.
+   Trial 2026-12-30 on a separate Sheet with invented names: the server runs
+   on Google, the user reports that the page works on two phones, and the
+   morning session closed and its report was sent by email. The robot was
+   flashed without an erase, kept its Wi-Fi, faces and class, and was moved to
+   the trial server through the setup page (details tested and saved in 8 s).
+   Still open: check-ins, single and in a group, from the real robot.
 5. **Tools, docs, cleanup** — Python CLI, consolidated docs, delete
    `legacy/`, full acceptance run on hardware.
 
