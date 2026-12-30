@@ -155,6 +155,9 @@ Vietnamese for everything a teacher sees.
    Not run: a real internet cut on this version (the owner skipped it, as the
    classroom always has Wi-Fi). The host tests cover only the stored queue,
    not the reconnect; phase 2 checked waiting check-ins on the board.
+   The same day the owner made the trial Sheet the main one, so the old v3
+   Sheet is not updated: it only ever held test data. Next: replace class TEST
+   by the real class, in the Sheet and on the robot.
 5. **Tools, docs, cleanup** — Python CLI, consolidated docs, delete
    `legacy/`, full acceptance run on hardware.
 
