@@ -147,7 +147,8 @@ Vietnamese for everything a teacher sees.
    upload, the last two as one group. They were outside school hours, so still
    open: robot check-ins during a session, seen on the teacher's page.
    Not run: a real internet cut on this version (the owner skipped it, as the
-   classroom always has Wi-Fi); the host tests cover it.
+   classroom always has Wi-Fi). The host tests cover only the stored queue,
+   not the reconnect; phase 2 checked waiting check-ins on the board.
 5. **Tools, docs, cleanup** — Python CLI, consolidated docs, delete
    `legacy/`, full acceptance run on hardware.
 
