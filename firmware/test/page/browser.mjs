@@ -79,7 +79,14 @@ export async function openPhone(url) {
       const gone = new Promise((resolve) => { process_.on('exit', resolve); });
       process_.kill();
       await gone;
-      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      // Chrome's helpers outlive it for a moment and still write here; rmSync's
+      // own retries do not cover files that appear in a folder being emptied.
+      for (let tries = 0; ; tries++) {
+        try { fs.rmSync(profile, { recursive: true, force: true }); return; } catch (error) {
+          if (tries === 50) throw error;
+          await sleep(100);
+        }
+      }
     },
   };
   return phone;

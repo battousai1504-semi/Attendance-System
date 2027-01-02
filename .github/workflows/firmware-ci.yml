@@ -33,7 +33,10 @@ jobs:
 
       - name: Build v4 firmware (ESP32-S3)
         working-directory: firmware
-        run: idf.py set-target esp32s3 build
+        shell: bash # GitHub skips the image's own start script, which finds idf.py
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py set-target esp32s3 build
 
       - name: Upload firmware image
         uses: actions/upload-artifact@v4
