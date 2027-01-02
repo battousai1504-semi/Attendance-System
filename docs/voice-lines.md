@@ -17,3 +17,7 @@ on the setup page, so an old card keeps working.
 | `0009.mp3` | Waiting for setup | Robot đang chờ cài đặt. Thầy cô quét mã QR trên robot nhé. |
 | `0010.mp3` | Capture did not work | Robot chưa thấy rõ mặt. Em đứng gần lại và nhìn thẳng nhé. |
 | `1001.mp3` … `1050.mp3` | Check-in of STT 1 … 50 | Xin chào [tên], bạn đã điểm danh thành công. |
+
+Tracks 7–10 can be made free of charge and without internet with
+[VieNeu-TTS](https://github.com/pnnbao97/VieNeu-TTS) (Apache 2.0). Its southern
+women's voices are "Thùy Dung" and "Mỹ Duyên".

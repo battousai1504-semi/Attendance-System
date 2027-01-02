@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>Robot điểm danh: hướng dẫn cho thầy cô</title>
+<!-- One A4 sheet, two sides. The quoted words are those on the teacher's page and the
+     setup page: change them together. The name and number are filled in on paper. -->
+<style>
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; color: #15211b; font: 14.5pt/1.4 system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+.side { width: 210mm; height: 297mm; padding: 13mm 15mm 30mm; position: relative; overflow: hidden; page-break-after: always; }
+.side:last-child { page-break-after: auto; }
+h1 { margin: 0 0 4mm; font-size: 25pt; line-height: 1.15; color: #1c4a3a; }
+h2 { margin: 6mm 0 2mm; font-size: 18pt; line-height: 1.2; color: #1c4a3a; }
+p { margin: 0 0 2mm; }
+.big { background: #dff1e6; color: #10502f; border-radius: 4mm; padding: 3.5mm 5mm; font-size: 18pt; font-weight: 700; }
+.care { background: #ffeccb; color: #6b3d00; border-radius: 4mm; padding: 3mm 5mm; margin-top: 3mm; }
+ol { margin: 0; padding: 0; list-style: none; counter-reset: n; }
+ol li { counter-increment: n; position: relative; padding: 0 0 2.4mm 12mm; }
+ol li::before { content: counter(n); position: absolute; left: 0; top: .2mm; width: 8mm; height: 8mm; border-radius: 50%; background: #1c4a3a; color: #fff; text-align: center; font-weight: 700; line-height: 8mm; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: 2mm 3mm 2mm 0; border-bottom: .3mm solid #c9d4cd; }
+th { color: #3d4b44; font-size: 13pt; }
+td:first-child { font-weight: 700; }
+.fix td:first-child { width: 41%; }
+b.btn { display: inline-block; border: .5mm solid #1c4a3a; border-radius: 2mm; padding: 0 2mm; line-height: 1.3; white-space: nowrap; }
+.call { position: absolute; left: 15mm; right: 15mm; bottom: 11mm; background: #1c4a3a; color: #fff; border-radius: 4mm; padding: 3mm 5mm; font-size: 17pt; font-weight: 700; }
+.side:first-of-type { font-size: 16.5pt; }
+</style></head><body>
+
+<section class="side">
+<h1>Robot điểm danh<br>Hướng dẫn cho thầy cô</h1>
+<p class="big">Ngày thường, thầy cô không cần bấm gì. Robot tự điểm danh.</p>
+
+<h2>Mỗi ngày</h2>
+<ol>
+<li>Để robot cắm điện cả ngày, mặt robot quay về phía các em đi vào.</li>
+<li>Từng em đứng trước robot, cách khoảng một cánh tay, nhìn thẳng. Robot chào tên em nào là đã ghi em đó.</li>
+<li>Muốn biết em nào vắng, thầy cô bấm hình <b>Điểm danh</b> trên điện thoại.</li>
+</ol>
+<table>
+<tr><th>Buổi</th><th>Bắt đầu điểm danh</th><th>Tính là trễ</th><th>Kết thúc</th></tr>
+<tr><td>Sáng</td><td>6:00</td><td>sau 7:30</td><td>10:30</td></tr>
+<tr><td>Chiều</td><td>12:30</td><td>sau 14:00</td><td>16:20</td></tr>
+</table>
+<p style="margin-top:2mm">Sau mỗi buổi, danh sách các em vắng được tự gửi qua email.</p>
+
+<h2>Khi cần sửa trên điện thoại</h2>
+<table class="fix">
+<tr><td>Em có đi học mà báo vắng</td><td>Bấm <b class="btn">Em có mặt</b> dưới tên em.</td></tr>
+<tr><td>Phụ huynh đã xin phép</td><td>Bấm <b class="btn">Nghỉ có phép</b> dưới tên em.</td></tr>
+<tr><td>Robot ghi lộn em khác</td><td>Bấm <b class="btn">Cả lớp</b> ở cuối màn hình, tìm tên em, bấm <b class="btn">Sửa</b>.</td></tr>
+<tr><td>Thầy cô lỡ bấm nhầm</td><td>Bấm <b class="btn">Bấm nhầm, sửa lại</b>.</td></tr>
+</table>
+<div class="call">Cần giúp, xin gọi: <span class="help">............................................</span></div>
+</section>
+
+<section class="side">
+<h1>Chụp mặt cho các em</h1>
+<p>Dùng khi có em mới, hoặc em vắng hôm chụp cả lớp. Chụp ngoài giờ các em vào lớp, vì lúc này robot tạm ngưng điểm danh.</p>
+<ol>
+<li>Giữ nút <b>BOOT</b> trên robot 3 giây rồi thả ra. Lần đầu tiên thì không cần.</li>
+<li>Mở máy ảnh điện thoại, quét mã vuông dán trên robot, bấm <b class="btn">Kết nối</b>. Chờ trang cài đặt tự hiện ra.</li>
+<li>Bấm <b class="btn">2. Chụp mặt</b>. Muốn chọn một em, mở <b class="btn">Danh sách lớp</b> rồi bấm tên em.</li>
+<li>Mời đúng em đó đứng trước robot, bấm <b class="btn">Chụp em này</b>. Em nào vắng thì bấm <b class="btn">Em vắng, bỏ qua</b>.</li>
+<li>Xong hết thì bấm <b class="btn">3. Xong</b>, rồi bấm <b class="btn">Bắt đầu điểm danh</b>.</li>
+</ol>
+<p class="care"><b>Trước khi chụp, xem tên trên điện thoại có đúng là em đang đứng đó không.</b> Chụp lộn em thì robot sẽ chào và ghi lộn tên.</p>
+
+<h2>Khi có trục trặc</h2>
+<table class="fix">
+<tr><td>Robot không nhận ra một em</td><td>Em gỡ khẩu trang, đứng gần lại, nhìn thẳng. Vẫn không được thì bấm <b class="btn">Em có mặt</b> trên điện thoại, hôm khác chụp mặt lại.</td></tr>
+<tr><td>Robot không lên tiếng</td><td>Xem dây điện. Rút ra, cắm lại, chờ 10 giây.</td></tr>
+<tr><td>Điện thoại báo “Không liên lạc được với robot”</td><td>Xem robot còn điện không, Wi-Fi của trường có chạy không. Khi chỉ mất mạng, robot vẫn ghi và sẽ gửi sau.</td></tr>
+<tr><td>Trường đổi Wi-Fi hoặc đổi mật khẩu</td><td>Làm bước 1 và 2 ở trên, rồi bấm <b class="btn">1. Wi-Fi</b> và chọn Wi-Fi của trường.</td></tr>
+</table>
+<p class="care">Xin đừng bấm <b>Xóa toàn bộ khuôn mặt</b>, và đừng gửi đường dẫn “Điểm danh” cho người khác, vì trong đó có tên các em.</p>
+<div class="call">Cần giúp, xin gọi: <span class="help">............................................</span></div>
+</section>
+</body></html>
